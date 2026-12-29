@@ -159,15 +159,16 @@ uv run --python 3.11 --with pytest --with pytest-cov --with python-pptx --with n
 
 ---
 
-## 形式証明（Lean 4 / Mathlib なし・`sorry` ゼロ）
+## 形式証明（Lean 4 / Mathlib なし・`sorry` ゼロ・計 208 定理）
 
-`formal/` 配下に、3 層の中核となる数理不変条件を **純粋 Lean 4（`Rat` 厳密有理数演算・Mathlib 非依存）** で形式証明しています。
+`formal/` 配下に、3 層の中核となる数理不変条件を **純粋 Lean 4（`v4.37.1`・`Rat` 厳密有理数演算・Mathlib 非依存）** で形式証明しています。全 208 公開定理がエラー 0・警告 0・`sorry`/`axiom`/`admit` ゼロで型検査を通過しており、使用公理も Lean 標準公理 `[propext, Classical.choice, Quot.sound]` のみです。
 
-| ファイル | 主な証明定理 |
-|---|---|
-| [formal/SlideStack/DFQuAD.lean](formal/SlideStack/DFQuAD.lean) | Noisy-OR の `[0,1]` 有界性・単調増加、DF-QuAD の `[0,1]` 有界性・`S=A` 連続性・支持単調増加・攻撃単調減少、2-hop 再反論による攻撃減衰＆主張回復、**認識論的確信度上限により仮説のみ（`τ=3/10`）では何件積んでも `13/20 = 0.65 < 7/10` となる定理**、Ghost Attack 減点定理 |
-| [formal/SlideStack/Layer1Geometry.lean](formal/SlideStack/Layer1Geometry.lean) | 1 AU 相対抽象度の平行移動不変性・非ゼロスケール不変性・反射律・コサイクル加法性、4 クラス Logit Prior Mean-Centering の定数オフセット不変性・バイアス相殺 |
-| [formal/SlideStack/Layer3Layout.lean](formal/SlideStack/Layer3Layout.lean) | `clampBodyFontPx` の `[6.6pt, 9.0pt]` 厳密保証、`clampRect` のキャンバス `1280×720` 内包含保証、Water-filling 配分の総和保存・最小値下限保証、比例スケーリング総和保存、Shrink-to-Fit 行高上限 `68px` 保証 |
+| ファイル | 定理数 | 主な証明定理 |
+|---|---|---|
+| [formal/SlideStack/RatOrder.lean](formal/SlideStack/RatOrder.lean) | 71 | 厳密有理数 `Rat` の全順序・四則・平方非負・除算不等式、`ratMin`/`ratMax` 束法則、`sumRat` 結合性・順列不変性・点ごとの単調性 |
+| [formal/SlideStack/DFQuAD.lean](formal/SlideStack/DFQuAD.lean) | 45 | **Noisy-OR**：`[0,1]` 有界性・ゼロ重み除去不変性・飽和・結合分解・**順列不変性**・**劣モジュラ性（限界効用逓減）**・ユニオンバウンド。<br>**DF-QuAD**：`[0,1]` 有界性・`S=A` 連続性・**支持/攻撃の双対性**・狭義単調性・**1-Lipschitz 安定性**。<br>**2-hop QBAF グラフ**：順列不変性・反事実修正の単調性（再反論追加／支持追加／攻撃除去／主張反転校正）・**任意リストに対する普遍的認識論的確信度上限（仮説のみ `τ≤3/10` では `≤ 13/20 < 7/10`）**・Ghost Attack 非増加 |
+| [formal/SlideStack/Layer1Geometry.lean](formal/SlideStack/Layer1Geometry.lean) | 40 | **任意次元 `ℚ^d` ベクトル空間**：内積の正定値性・**Cauchy-Schwarz 不等式**・コサイン類似度² `≤ 1`・**直交射影の直交性＆ピタゴラス分解**。<br>**1 AU 相対抽象度軸**：アンカー対の平行移動（異方性バイアス）不変性・スケール不変性・反射律・コサイクル加法性。<br>**統計・較正**：`n` ベクトル平均中心化の厳密ゼロ和・Silhouette 係数 `[-1, 1]` 有界性・4 クラス Logit Prior Mean-Centering（ゼロ和・冪等性・オフセット不変性・バイアス相殺） |
+| [formal/SlideStack/Layer3Layout.lean](formal/SlideStack/Layer3Layout.lean) | 52 | **タイポ＆矩形代数**：`clampBodyFontPx` `[6.6pt, 9.0pt]` 有界性＆冪等性、`clampRect` キャンバス `1280×720` 内包含＆冪等性、交差面積 `0` のモジュラ性。<br>**1D ストリップ＆2D タイル型マトリクス**：`layoutStrip1D` の厳密ガター分離、ヘッダ×本体分離、`colspan`/`rowspan` 結合セル間の**厳密非重複＆交差面積 `0`**、セル内埋め込み子ウィジェットの完全隔離。<br>**再帰的 AST 健全性**：任意深度の `LayoutTree`（`leaf`/`pad`/`splitH`/`splitV`）について全リーフがキャンバス内包含かつペアワイズ非重複・交差面積 `0`。<br>**配分・密度**：Water-filling 総和保存・最小値下限・重み単調性、Shrink-to-Fit 上限 `68px`・下限・総高非超過、占有率 `[0,1]` 有界性＆単調性 |
 
 ```bash
 cd formal && lake build
