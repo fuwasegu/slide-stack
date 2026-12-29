@@ -14,8 +14,6 @@ and Closed-Loop Auto-Repair flows combining Layers 1, 2, and 3 deterministically
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import slide_logic_mcp as srv
 from slide_logic.layer1_numbers import audit_deck_numbers
 from slide_logic.layer2_deck_argument import solve_deck_argument
@@ -23,7 +21,7 @@ from slide_logic.layer2_fix_search import find_minimal_argument_fix
 from slide_logic.layer3_deck_budget import allocate_deck_budget
 from slide_logic.layer3_deck_rhythm import lint_deck_visual_rhythm
 from slide_logic.layer3_priors import suggest_slide_topology
-from slide_logic.layer3_render_pptx import compile_slides
+from slide_logic.layer3_schema import CANVAS_H, CANVAS_W
 from slide_logic.layer3_solver import evaluate_layout_edits, lint_and_solve_slide
 
 
@@ -231,8 +229,8 @@ def test_scenario_4_poc_calibration_unfixable_to_pass():
     assert poc["verdict"] == "PASS"
 
 
-def test_scenario_5_qbr_numbers_layout_repair_and_pptx(tmp_path: Path):
-    """QBR: breakdown sum mismatch + ROI check + layout compile with zero PPTX tables."""
+def test_scenario_5_qbr_numbers_and_layout_ir():
+    """QBR: breakdown sum mismatch + ROI check + verified Layout IR."""
     # Broken stacked bar & ROI
     bad = audit_deck_numbers(
         charts=[{"slide": "Q2", "variant": "stacked_bar", "unit": "%", "categories": ["2025", "2026"], "series": [{"name": "A", "values": [40, 50]}, {"name": "B", "values": [60, 40]}]}],
@@ -250,11 +248,13 @@ def test_scenario_5_qbr_numbers_layout_repair_and_pptx(tmp_path: Path):
 
     s1 = _make_slide_from_prior("Q1", "Q2売上構成比は主力製品が55%へ拡大", "contrast", "decision")
     s2 = _make_slide_from_prior("Q2", "年間ROI50%を達成した改善施策", "enumeration", "architecture")
-    assert lint_and_solve_slide(s1)["verdict"] in ("PASS", "WARN")
+    s1_res = lint_and_solve_slide(s1)
+    assert s1_res["verdict"] in ("PASS", "WARN")
+    assert 0.0 <= s1_res["layout_ir"]["root"]["box"]["x"] and s1_res["layout_ir"]["root"]["box"]["x"] + s1_res["layout_ir"]["root"]["box"]["w"] <= CANVAS_W + 0.5
+    s2_res = lint_and_solve_slide(s2)
+    assert s2_res["verdict"] in ("PASS", "WARN")
+    assert s2_res["layout_ir"]["root"]["box"]["y"] + s2_res["layout_ir"]["root"]["box"]["h"] <= CANVAS_H + 0.5
     _ = evaluate_layout_edits(s2, include_auto_repairs=True)
-    comp = compile_slides([s1, s2], output_dir=str(tmp_path / "qbr"), formats=["svg", "html", "pptx"], allow_fail=True)
-    assert comp["pptx_audit"]["table_count"] == 0
-    assert comp["pptx_audit"]["out_of_bounds_count"] == 0
 
 
 def test_scenario_6_incident_postmortem_zombie_chain():
@@ -311,8 +311,8 @@ def test_scenario_7_ma_dd_5slide_dag_orphan_and_mandatory_closure():
     assert bud["total_allocated_sec"] == 240
 
 
-def test_scenario_8_product_roadmap_12_to_7_knapsack_and_pptx(tmp_path: Path):
-    """Product roadmap cut: 12 slides -> 7 slides / 480s exact DP + Largest-Remainder + PPTX compile."""
+def test_scenario_8_product_roadmap_12_to_7_knapsack_and_layout_ir():
+    """Product roadmap cut: 12 slides -> 7 slides / 480s exact DP + Largest-Remainder + rhythm + Layout IR."""
     cand_slides = [
         {"id": "R1", "est_sec": 60, "value": 45.0, "mandatory": True},
         {"id": "R2", "est_sec": 60, "value": 38.0, "mandatory": True},
@@ -343,6 +343,6 @@ def test_scenario_8_product_roadmap_12_to_7_knapsack_and_pptx(tmp_path: Path):
     assert rhythm["verdict"] == "PASS"
     assert rhythm["metrics"]["max_run_length"] == 1
     assert rhythm["metrics"]["normalized_entropy"] == 1.0
-    comp = compile_slides(deck, output_dir=str(tmp_path / "roadmap"), formats=["svg", "html", "pptx"], allow_fail=True)
-    assert comp["pptx_audit"]["table_count"] == 0
-    assert comp["slide_count"] == 3
+    for s in deck:
+        ir = lint_and_solve_slide(s)["layout_ir"]
+        assert 8.79 <= ir["metrics"]["min_body_font_px"] <= ir["metrics"]["max_body_font_px"] <= 12.01

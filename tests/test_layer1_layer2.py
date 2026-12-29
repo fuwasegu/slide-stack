@@ -11,7 +11,7 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_23_TOOLS = {
+EXPECTED_22_TOOLS = {
     # Layer 1 (12)
     "scan_unknown_terms",
     "get_glossary",
@@ -31,11 +31,10 @@ EXPECTED_23_TOOLS = {
     "export_argument_map",
     "solve_deck_argument",
     "find_minimal_argument_fix",
-    # Layer 3 (6)
+    # Layer 3 (5 — Blueprint AST / Layout IR; rendering delegated to host agent)
     "suggest_slide_topology",
     "lint_slide_layout",
     "evaluate_layout_edits",
-    "compile_slide",
     "lint_deck_visual_rhythm",
     "allocate_deck_budget",
 }
@@ -52,12 +51,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_23_tools():
+def test_mcp_exposes_exact_22_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_23_TOOLS
+    assert names == EXPECTED_22_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 
@@ -82,8 +81,7 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
     assert res_l3["verdict"] in ("PASS", "WARN")
     ed_l3 = _call_tool_sync(mcp, "evaluate_layout_edits", {"slide_ast": slide, "include_auto_repairs": True})
     assert "baseline" in ed_l3
-    comp = _call_tool_sync(mcp, "compile_slide", {"slides_ast": [slide], "output_dir": str(tmp_path / "l3"), "formats": ["svg", "html", "pptx"], "allow_fail": False})
-    assert comp["pptx_audit"]["table_count"] == 0
+    assert "layout_ir" in res_l3 and "root" in res_l3["layout_ir"]
     rhythm = _call_tool_sync(mcp, "lint_deck_visual_rhythm", {"slides_ast": [slide]})
     assert rhythm["verdict"] in ("PASS", "WARN")
     nums = _call_tool_sync(mcp, "audit_deck_numbers", {

@@ -1,15 +1,15 @@
 ---
 name: slide-logic-workflow
 description: >-
-  雑なメモや企画アイデアから、発想・構成設計・論証検証・欠損調査・粒度整備・高密度AST設計・
-  SVG/HTML/編集可能PPTXコンパイルまで全8スキルを自動ルーティングする統合オーケストレータースキル。
-  「メモから提案スライドのPPTXまでゼロから作って」「論理の穴・粒度・レイアウトをまとめて仕上げて」と依頼されたときに使用する。
+  雑なメモや企画アイデアから、発想・構成設計・論証検証・欠損調査・粒度整備・高密度Blueprint AST＆
+  Layout IR 設計まで全8スキルを自動ルーティングする統合オーケストレータースキル（最終スライド描画は
+  Claude Code 等のホストエージェントへ委譲）。
 ---
 
 # Slide Logic Workflow（全 8 スキル・3 階建て統合オーケストレーター）
 
-`slide-stack` MCP サーバー（全 23 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
-**発想 → 構成 → 根拠整備 → 2階 論証・欠損調査 → 1階 粒度 → 3階 コンパイル（SVG/HTML/PPTX）** を一気通貫で回す統合ガイドである。
+`slide-stack` MCP サーバー（全 22 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
+**発想 → 構成 → 根拠整備 → 2階 論証・欠損調査 → 1階 粒度 → 3階 Blueprint AST / Layout IR 検証** を一気通貫で回し、最終描画（PPTX / Slides / HTML）はホストエージェントへ委譲する統合ガイドである。
 
 ## ルーティング表（ユーザーの現在地から最短ルートを選ぶ）
 
@@ -21,7 +21,7 @@ description: >-
 | 主張を支えきれるか検証・足りない穴の逆算・多段連鎖監査・最小修正集合 | `slide-argument-solver`（2階） | `03_briefs/slide_XX.json` 更新（`l2_result`）＋ `solve_deck_argument` ＋ `find_minimal_argument_fix` |
 | `Δσ(C)` 最大の欠損を狙い撃ちで調査 | `slide-gap-research` | `deficiencies` → `evaluate_argument_edits` 検証 |
 | 並列箇条書きの粒度（AU）・包含・重複整理 | `slide-logic-linter`（1階） | `03_briefs/slide_XX.json` 更新（`l1_result`） |
-| 論理検証済みブリーフから AST・SVG/HTML/PPTX 生成 | `slide-blueprint-designer`（3階） | → `04_ast/slide_XX.diagram.json`, `05_output/` |
+| 論理検証済みブリーフから AST / Layout IR 設計・検証（描画はホスト側） | `slide-blueprint-designer`（3階） | → `04_ast/slide_XX.diagram.json` |
 | 最初から最後まで一気通貫 | 本フルコース（Phase 0 → 5） | 全中間ファイルを順次生成 |
 
 ## 共通中間データ契約（`./slide-work/`）
@@ -29,8 +29,7 @@ description: >-
 - `./slide-work/01_ideation.md`：5 セクション（打ち手・見込みは全件 `[hypothesis]`）
 - `./slide-work/02_outline.md`：各頁の `slide_id`, `claim`, `scheme`, `primary_logic`, `secondary_logic`, `page_role`（`lint_outline` PASS）
 - `./slide-work/03_briefs/slide_XX.json`：`claim`, `scheme`, `items[]`, `l2_result`, `l1_result`
-- `./slide-work/04_ast/slide_XX.diagram.json`：Compositional Slide AST（`verdict != "FAIL"`）
-- `./slide-work/05_output/`：`slide_XX.svg`, `deck_preview.html`, `deck.pptx`
+- `./slide-work/04_ast/slide_XX.diagram.json`：検証済み Compositional Slide AST ＋ 確定座標 `layout_ir`（`verdict != "FAIL"`、描画はホストエージェント担当）
 
 ## フルコース実行手順
 
@@ -57,7 +56,7 @@ description: >-
 2. 高密度入れ子 AST を構築し、`lint_slide_layout` で 17 規則と `L3_SPARSE_UNDERFILL`（占有率 ≥ 35%〜40% 目安）を検証。
 3. 必要に応じ `evaluate_layout_edits(include_auto_repairs=True)` で 4 種自動修復を評価。
 4. 全頁の AST が揃ったら `lint_deck_visual_rhythm`（0 秒起動）でデッキ全体の骨格単調さ・強調色過剰を監査し、必要なら `monotony_breaker` 候補で中央頁を置換する。
-5. `./slide-work/04_ast/slide_XX.diagram.json` 保存後、`compile_slide(allow_fail=False)` で `./slide-work/05_output/` へ SVG/HTML/PPTX（`table_count == 0`）を出力する。
+5. `./slide-work/04_ast/slide_XX.diagram.json` に保存した検証済み AST / `layout_ir` をホストエージェント（例：Claude Code）へ渡し、社内テンプレート／ネイティブ PPTX／Google Slides 等で描画する。
 
 ### Phase 5：最終メトリクス報告
-1. 各層の定量メトリクス（2階 `σ(C)`・残存欠損、1階 `spread_off_au`、3階 `occupancy`・`pptx_audit`）と出力ファイルパスを簡潔に報告する。
+1. 各層の定量メトリクス（2階 `σ(C)`・残存欠損、1階 `spread_off_au`、3階 `occupancy`・`layout_ir` 境界）と出力 AST パスを簡潔に報告する。

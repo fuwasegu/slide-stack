@@ -1,16 +1,15 @@
-"""End-to-end pipeline test: Layer 2 -> Layer 3 topology -> Lint -> Auto-repair -> SVG/HTML/PPTX compile & audit."""
+"""End-to-end pipeline test: Layer 2 -> Layer 3 topology -> Lint -> Auto-repair -> Verified Layout IR."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import slide_logic_mcp as srv
+from slide_logic.layer3_deck_rhythm import lint_deck_visual_rhythm
 from slide_logic.layer3_priors import suggest_slide_topology
-from slide_logic.layer3_render_pptx import compile_slides
+from slide_logic.layer3_schema import CANVAS_H, CANVAS_W
 from slide_logic.layer3_solver import evaluate_layout_edits, lint_and_solve_slide
 
 
-def test_e2e_l2_fail_tbd_and_mitigated_pass_to_pptx(tmp_path: Path):
+def test_e2e_l2_fail_tbd_and_mitigated_pass_to_layout_ir():
     holder = srv.DualLazyEngineHolder("demo", "demo", no_llm_sensor=True, demo=True)
     l2 = holder.get_layer2()
 
@@ -75,22 +74,14 @@ def test_e2e_l2_fail_tbd_and_mitigated_pass_to_pptx(tmp_path: Path):
     assert res2["verdict"] in ("PASS", "WARN")
     _ = evaluate_layout_edits(slide_2, include_auto_repairs=True)
 
-    # 4. Compile full deck to SVG/HTML/PPTX with allow_fail=False and strict PPTX audit
-    comp = compile_slides(
-        [slide_1, slide_2],
-        output_dir=str(tmp_path / "e2e_out"),
-        formats=["svg", "html", "pptx"],
-        deck_name="e2e_deck",
-        allow_fail=False,
-    )
-    assert comp["slide_count"] == 2
-    assert len(comp["svg_paths"]) == 2
-    assert Path(comp["html_path"]).exists()
-    assert Path(comp["pptx_path"]).exists()
-    audit = comp["pptx_audit"]
-    assert audit["table_count"] == 0
-    assert audit["out_of_bounds_count"] == 0
-    assert 6.59 <= audit["min_body_pt"] <= audit["max_body_pt"] <= 9.01
-    assert audit["title_max_lines"] <= 1
-    assert audit["lead_max_lines"] <= 2
-    assert audit["passed"] is True
+    # 4. Verify Layout IR invariants & deck rhythm (rendering delegated to host agent)
+    for solved in (res1, res2):
+        ir = solved["layout_ir"]
+        box = ir["root"]["box"]
+        assert 0.0 <= box["x"] and box["x"] + box["w"] <= CANVAS_W + 0.5
+        assert 0.0 <= box["y"] and box["y"] + box["h"] <= CANVAS_H + 0.5
+        assert ir["metrics"]["min_body_font_px"] >= 8.79
+        assert ir["metrics"]["max_body_font_px"] <= 12.01
+    rhythm = lint_deck_visual_rhythm([slide_1, slide_2])
+    assert rhythm["verdict"] in ("PASS", "WARN")
+    assert rhythm["metrics"]["max_run_length"] == 1

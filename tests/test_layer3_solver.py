@@ -1,16 +1,13 @@
 """Layer 3 comprehensive tests: Cases L3-01..05, new 4 primitives, Matrix tile/merge/nesting,
-Shrink-to-Fit, 17-rule Linter (incl. L3_SPARSE_UNDERFILL), 4 auto-repairs, allow_fail gate,
-and PPTX structural/bounds/font audit (table_count == 0).
+Shrink-to-Fit, 17-rule Linter (incl. L3_SPARSE_UNDERFILL), 4 auto-repairs, and Layout IR
+bounds/font invariants (rendering delegated to host agent).
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from slide_logic.layer3_priors import load_layout_priors, suggest_slide_topology
-from slide_logic.layer3_render_pptx import audit_pptx, compile_slides
 from slide_logic.layer3_solver import evaluate_layout_edits, lint_and_solve_slide
 
 
@@ -503,18 +500,9 @@ def test_new_four_primitives_and_matrix_merge_nesting(tmp_path: Path):
     for s in slides:
         res = lint_and_solve_slide(s)
         assert res["verdict"] == "PASS", f"{s['id']} failed: {res['issues']}"
-
-    # Compile all to SVG/HTML/PPTX and run strict PPTX audit (table_count == 0!)
-    out = compile_slides(slides, output_dir=str(tmp_path / "out"), formats=["svg", "html", "pptx"], deck_name="primitives_test", allow_fail=False)
-    assert len(out["svg_paths"]) == len(slides)
-    assert Path(out["html_path"]).exists()
-    assert Path(out["pptx_path"]).exists()
-    audit = out["pptx_audit"]
-    assert audit["table_count"] == 0, f"Forbidden native tables found: {audit}"
-    assert audit["out_of_bounds_count"] == 0, f"Out of bounds shapes: {audit['out_of_bounds']}"
-    assert 6.59 <= audit["min_body_pt"] <= audit["max_body_pt"] <= 9.01, f"Font out of range: {audit}"
-    assert audit["title_max_lines"] <= 1
-    assert audit["lead_max_lines"] <= 2
+        ir = res["layout_ir"]
+        assert 8.79 <= ir["metrics"]["min_body_font_px"] <= ir["metrics"]["max_body_font_px"] <= 12.01
+        assert ir["root"]["box"]["w"] > 0 and ir["root"]["box"]["h"] > 0
 
 
 def test_case_l3_04_auto_repair_zoom_extract():
@@ -724,19 +712,17 @@ def test_case_l3_05_all_linter_rules_detected():
     assert not missing, f"Missing detected codes: {sorted(missing)}"
 
 
-def test_compile_blocks_fail_and_supports_custom_theme(tmp_path: Path):
+def test_solver_blocks_fail_and_supports_custom_theme():
     bad = _case_l3_04_pyramid_apex_overflow()
-    with pytest.raises(ValueError, match="allow_fail=False"):
-        compile_slides([bad], output_dir=str(tmp_path / "blocked"), formats=["pptx"], allow_fail=False)
+    bad_res = lint_and_solve_slide(bad)
+    assert bad_res["verdict"] == "FAIL"
 
     theme_path = Path(__file__).resolve().parent.parent / "examples" / "theme.example.json"
     good = _case_l3_02_eval_matrix_and_rec()
-    out = compile_slides([good], output_dir=str(tmp_path / "themed"), formats=["svg", "html", "pptx"], theme_path=str(theme_path), allow_fail=False)
-    svg_txt = Path(out["svg_paths"][0]).read_text(encoding="utf-8")
-    assert "#0F3D5E" in svg_txt
-    assert out["pptx_audit"]["table_count"] == 0
-    assert out["pptx_audit"]["passed"] is True
-    assert out["pptx_audit"]["out_of_bounds_count"] == 0
+    solved = lint_and_solve_slide(good, theme_path=str(theme_path))
+    assert solved["verdict"] == "PASS"
+    assert solved["layout_ir"]["theme"]["primary"] == "#0F3D5E"
+    assert 8.79 <= solved["layout_ir"]["metrics"]["min_body_font_px"] <= solved["layout_ir"]["metrics"]["max_body_font_px"] <= 12.01
 
 
 def test_suggest_topology_boosts_and_tbd_no_fabrication():

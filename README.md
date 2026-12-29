@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml/badge.svg)](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml)
 
-> **TDD for Slides** — 決定論的な 3 層数理エンジン（1階：Embedding 幾何学 Linter・大域構造監査・厳密数値整合性監査 ／ 2階：DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー ／ 3階：再帰的 Compositional Slide Compiler・Deck 視覚リズム監査・最適配分 DP）と **全 8 Agent Skills・全 23 MCP ツール** で、企画発想・構成設計・時間予算配分・論証検証・最小修正計画・欠損調査・粒度/MECE/流れ/数値整備から高密度な **SVG / HTML / 編集可能ネイティブ PPTX** まで一気通貫で構築するオープンソースのツールキットです。
+> **TDD for Slides** — 決定論的な 3 層数理エンジン（1階：Embedding 幾何学 Linter・大域構造監査・厳密数値整合性監査 ／ 2階：DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー ／ 3階：Blueprint AST・確定座標 Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP）と **全 8 Agent Skills・全 22 MCP ツール** で、企画発想・構成設計・時間予算配分・論証検証・最小修正計画・欠損調査・粒度/MECE/流れ/数値整備から **検証済みスライド設計図（AST + Layout IR）** までを一気通貫で構築するオープンソースのツールキットです。PowerPoint / Google Slides / HTML 等への最終描画はホストエージェント（Claude Code 等）へ委譲します。
 
 数理モデル・アルゴリズム・制約条件の詳細仕様は [CORE.md](CORE.md) を参照してください。
 
@@ -19,7 +19,7 @@ LLM に企画メモをそのまま渡してスライドを生成すると、次�
 
 ---
 
-## アーキテクチャ（全 8 スキル・全 23 MCP ツール）
+## アーキテクチャ（全 8 スキル・全 22 MCP ツール）
 
 | 層 | スキル名 | 役割・主な出力 | 使用 MCP ツール |
 |---|---|---|---|
@@ -29,18 +29,17 @@ LLM に企画メモをそのまま渡してスライドを生成すると、次�
 | **2階（縦の論証・多段 DAG・最小修正）** | `slide-argument-solver` | DF-QuAD 論証強度 `σ(C)`・欠損逆算 `Δσ(C)`・**多段 QBAF DAG（中心化双極伝播・ロンダリング防止・大域ボトルネック・任意エッジ誤配線監査）・厳密 Branch-and-Bound 最小修正集合** → `03_briefs/slide_XX.json` | `solve_argument`, `evaluate_argument_edits`, `export_argument_map`, `solve_deck_argument`, `find_minimal_argument_fix` |
 | **調査** | `slide-gap-research` | `Δσ(C)` が最大の穴を狙い撃ち調査し DF-QuAD で即検証（捏造禁止） | `evaluate_argument_edits` |
 | **1階（横の整合・大域構造・数値検算）** | `slide-logic-linter` | 1 AU 抽象度段差・包含・重複・未知語・情報寄与度 $\Delta I$・MECE・Deck 軌跡・比較表 ANOVA・**厳密有理数の頁横断数値/単位/数式監査** | `scan_unknown_terms`, `get_glossary`, `update_glossary`, `lint_slide`, `lint_outline`, `evaluate_rewrites`, `export_visual_map`, `rank_information_contribution`, `audit_mece_coverage`, `lint_deck_flow`, `lint_matrix_axes`, `audit_deck_numbers` |
-| **3階（視覚コンパイル・Deck リズム・配分 DP）** | `slide-blueprint-designer` | レイアウト Prior 推薦・10プリミティブ高密度 AST・17規則 Linter・**Deck 視覚リズム監査＆単調打破探索・厳密 2D ナップサック配分 DP**・SVG/HTML/PPTX → `04_ast/`, `05_output/` | `suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `lint_deck_visual_rhythm`, `allocate_deck_budget`, `compile_slide` |
-| **統合** | `slide-logic-workflow` | 現在地に応じた全 8 スキル自動ルーティング・フルコース実行 | 全 23 ツール連携 |
+| **3階（Blueprint AST・Layout IR・リズム・配分 DP）** | `slide-blueprint-designer` | レイアウト Prior 推薦・10プリミティブ高密度 AST・17規則 Linter・**確定座標 Layout IR・Deck 視覚リズム監査＆単調打破探索・厳密 2D ナップサック配分 DP**（描画はホストエージェントへ委譲）→ `04_ast/` | `suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `lint_deck_visual_rhythm`, `allocate_deck_budget` |
+| **統合** | `slide-logic-workflow` | 現在地に応じた全 8 スキル自動ルーティング・フルコース実行 | 全 22 ツール連携 |
 
 ### 3 層独立 Lazy Load
-- **3 階ツール（6種）＋ 2階 `solve_deck_argument`（既定）・`find_minimal_argument_fix` ＋ 1階 `audit_deck_numbers`**：純粋決定論的アルゴリズムのみ。ML モデルを一切ロードせず **0 秒起動**。
+- **3 階ツール（5種）＋ 2階 `solve_deck_argument`（既定）・`find_minimal_argument_fix` ＋ 1階 `audit_deck_numbers`**：純粋決定論的アルゴリズムのみ。ML モデルを一切ロードせず **0 秒起動**。
 - **1 階ツール（11種）**：初回呼出時のみ `microsoft/harrier-oss-v1-0.6b` をロード（`solve_deck_argument(check_edge_semantics=True)` も 1 階埋め込みのみロード）。
 - **2 階ツール（3種）**：初回呼出時のみ `Qwen/Qwen3.5-2B` をロード（`--no-llm-sensor` 指定時はロードしない）。
 
-### 3 階コンパイラの設計不変条件
-- **PowerPoint 標準テーブル（`add_table`）不使用**：`Matrix`・`TimelineGrid` の全セルをガター付き個別長方形シェイプ（タイル型マトリクス）として描画し、PPTX 自動監査で `table_count == 0` を強制。
-- **高密度タイポグラフィ & スカスカ防止**：`1280 × 720 px`（`13.333 × 7.5 in`）、タイトル 1 行（20px Bold）、リード文 2 行（13px SemiBold）、本文・セル `8.8〜12.0 px`（`6.6〜9.0 pt`）厳守。Shrink-to-Fit 行高キャップと `L3_SPARSE_UNDERFILL`（占有率 `< 35%` 警告）を搭載。
-- **単一 Layout IR 同期**：SVG / HTML / PPTX はすべて同一の確定座標 IR のみを描画し、レンダラ間でレイアウトがずれない。
+### 3 階 Blueprint AST / Layout IR の設計不変条件
+- **フロントエンド／バックエンド分離**：`slide-stack` は論理・数値・空間制約を検証済みの **Blueprint AST + 確定座標 Layout IR** の出力に専念し、社内 PowerPoint テンプレート・Google Slides・HTML 等への描画は Claude Code 等のホストエージェントに任せます（`python-pptx` 依存なし）。
+- **高密度タイポグラフィ & スカスカ防止**：`1280 × 720 px` 論理キャンバス上で、タイトル 1 行（20px Bold）、リード文 2 行（13px SemiBold）、本文・セル `8.8〜12.0 px`（`6.6〜9.0 pt`）を厳守。Shrink-to-Fit 行高キャップと `L3_SPARSE_UNDERFILL`（占有率 `< 35%` 警告）を搭載。
 
 ---
 
@@ -67,10 +66,10 @@ dirs = [".agents/skills", ".claude/skills"]
 [skills.slide-stack]
 source = "github:fuwasegu/slide-stack"
 path = "skills/*"
-ref = "v0.5.0" # 公開から24時間以上経っていれば version = "0.5" も可
+ref = "v0.6.0" # 公開から24時間以上経っていれば version = "0.6" も可
 ```
 
-> **リリース直後（24時間以内）に `version = "0.5"` を使う場合**：`mise` の既定 `minimum_release_age` により最新リリースや `HEAD` が弾かれることがあります。`ref = "v0.5.0"` のようにタグを直接指定するか、`MISE_MINIMUM_RELEASE_AGE=0 mise install` / `MISE_MINIMUM_RELEASE_AGE=0 mise lock` を実行してください（`mise >= 2026.12.8` 必須）。
+> **リリース直後（24時間以内）に `version = "0.6"` を使う場合**：`mise` の既定 `minimum_release_age` により最新リリースや `HEAD` が弾かれることがあります。`ref = "v0.6.0"` のようにタグを直接指定するか、`MISE_MINIMUM_RELEASE_AGE=0 mise install` / `MISE_MINIMUM_RELEASE_AGE=0 mise lock` を実行してください（`mise >= 2026.12.8` 必須）。
 
 単体スキルのみ取り込む場合は `path` を省略できます：
 
@@ -151,16 +150,16 @@ GitHub Actions（[.github/workflows/ci.yml](.github/workflows/ci.yml)）で push
 - **Lean 4 形式証明**：`cd formal && lake build` で全定理の型検査と `sorry` / カスタム `axiom` / `admit` ゼロを検証。
 
 ```bash
-# オフライン自己テスト（全 23 ツール + 3 層独立 Lazy Load 検証）
+# オフライン自己テスト（全 22 ツール + 3 層独立 Lazy Load 検証）
 uv run mcp/slide_logic_mcp.py --self-test --demo
 uv run mcp/slide_logic_mcp.py --self-test --demo --no-llm-sensor
 
 # pytest + カバレッジ計測（CI と同一コマンド）
-uv run --python 3.11 --with pytest --with pytest-cov --with python-pptx --with numpy --with 'mcp>=1.2.0,<2' \
+uv run --python 3.11 --with pytest --with pytest-cov --with numpy --with 'mcp>=1.2.0,<2' \
   pytest --cov=mcp --cov-report=term-missing --cov-fail-under=90 -v tests/
 
-# シャドウ AST ミューテーションテスト（全 13 モジュール）
-uv run --python 3.11 --with pytest --with python-pptx --with numpy --with 'mcp>=1.2.0,<2' \
+# シャドウ AST ミューテーションテスト（全 11 モジュール）
+uv run --python 3.11 --with pytest --with numpy --with 'mcp>=1.2.0,<2' \
   python scripts/mutation_test.py --max-per-module 25 --workers 4 --show-survivors 5
 ```
 
@@ -212,8 +211,7 @@ cd formal && lake build
 | `./slide-work/01_ideation.md` | `slide-ideation` → `slide-outline-architect` | 発想（5 セクション・全打ち手 `[hypothesis]`） |
 | `./slide-work/02_outline.md` | `slide-outline-architect` → `slide-evidence-framer` | 構成設計（`lint_outline` 監査済み） |
 | `./slide-work/03_briefs/slide_XX.json` | `slide-evidence-framer` ⇄ 2階 / 1階 / 調査 | 1項目1命題ブリーフ＋`l2_result`＋`l1_result` |
-| `./slide-work/04_ast/slide_XX.diagram.json` | `slide-blueprint-designer` ⇄ 3階 MCP | Compositional Slide AST（`verdict != "FAIL"`） |
-| `./slide-work/05_output/` | `compile_slide` → 人間 | `slide_XX.svg`, `deck_preview.html`, `deck.pptx` |
+| `./slide-work/04_ast/slide_XX.diagram.json` | `slide-blueprint-designer` ⇄ 3階 MCP → ホストエージェント | 検証済み Compositional Slide AST ＋ 確定座標 `layout_ir`（`verdict != "FAIL"`） |
 
 ---
 
@@ -227,7 +225,7 @@ slide-stack/
 ├── LICENSE                              # MIT License
 ├── install.sh                           # 全 8 スキル配置 & .mcp.json スニペット出力
 ├── mcp/
-│   ├── slide_logic_mcp.py               # FastMCP エントリポイント（全 23 ツール）
+│   ├── slide_logic_mcp.py               # FastMCP エントリポイント（全 22 ツール）
 │   ├── mcp.full.example.json
 │   ├── mcp.lightweight.example.json
 │   └── slide_logic/
@@ -240,14 +238,12 @@ slide-stack/
 │       ├── layer3_schema.py             # 3階：AST 型・タイポ定数・セマンティックテーマ
 │       ├── layer3_priors.py             # 3階：レイアウト Prior ＆ トポロジー推薦
 │       ├── layer3_linter.py             # 3階：17 規則 Linter（L3_SPARSE_UNDERFILL 含む）
-│       ├── layer3_solver.py             # 3階：2-Pass Shrink-to-Fit & 4 種自動修復
+│       ├── layer3_solver.py             # 3階：2-Pass Shrink-to-Fit Layout IR & 4 種自動修復
 │       ├── layer3_deck_rhythm.py        # 3階：Deck 視覚リズム監査 & 単調打破探索
 │       ├── layer3_deck_budget.py        # 3階：厳密 2D 0-1 ナップサック配分 DP（0秒起動）
-│       ├── layer3_render_svg.py         # 3階：単一 IR -> SVG / HTML
-│       ├── layer3_render_pptx.py        # 3階：単一 IR -> 編集可能 PPTX（add_table 禁止）
 │       └── data/layout_priors.json      # 正規化済みデフォルト・レイアウト Prior
 ├── scripts/
-│   └── mutation_test.py                 # 全 13 モジュール対象シャドウ AST ミューテーションテスター
+│   └── mutation_test.py                 # 全 11 モジュール対象シャドウ AST ミューテーションテスター
 ├── skills/                              # 全 8 Agent Skills
 ├── tests/                               # pytest スイート（単体・回帰・8業種E2Eシナリオ）
 ├── formal/                              # Lean 4 形式証明（10モジュール・計383定理）

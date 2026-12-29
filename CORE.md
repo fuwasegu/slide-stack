@@ -67,7 +67,7 @@
 
 | 層 | 初回呼出時のロード対象 | 特徴 |
 |---|---|---|
-| **Layer 3（6 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動** |
+| **Layer 3（5 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動**（最終描画はホストエージェントへ委譲） |
 | **Layer 1（12 ツール）** | `Harrier 0.6B` のみ（`audit_deck_numbers` は 0 秒起動） | Layer 2 の LLM センサーをロードしない |
 | **Layer 2（5 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` 既定・`find_minimal_argument_fix` は 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード。`find_minimal_argument_fix` は符号付き到達可能性と極性単調性に基づく厳密 Branch-and-Bound で最小コスト修正集合（または `UNFIXABLE` / `STRUCTURALLY_BLOCKED`）を 0 秒で算出 |
 
@@ -230,9 +230,9 @@ $$\mathbf{z}_i^{\text{cent}} = \mathbf{z}_i - \frac{1}{4}\sum_{k=1}^{4} z_{i,k},
   - ボディ領域（`top > 1.15 in`）の全テキストは **`8.8〜12.0 px`（`6.6〜9.0 pt`）厳守**
   - 色はセマンティック・トークン経由で解決し、`theme` / `theme_path` により差し替え可能。
 
-### 5.3 長方形セル・タイル型マトリクス（`add_table` 使用禁止）
+### 5.3 タイル型マトリクス配置 ＆ 描画責務分離
 
-PowerPoint 標準テーブル（`slide.shapes.add_table()`）は一切使用しない。`Matrix`・`TimelineGrid` の全見出し・データセル・結合セル（`colspan`/`rowspan`）・ガントバーは、ガター（列間 `4px`・行間 `4px`・見出し下 `6px`）を持つ **個別の長方形シェイプ** として単一 Layout IR から SVG / PPTX 双方へ同期描画し、`audit_pptx()` で **`table_count == 0`** を機械検証する。セル内入れ子（`table_embedded`）はセル背景矩形の内側（padding `5px`）へ子 AST を再帰配置する。
+`slide-stack` はスライドファイル（`.pptx` / `.svg` / `.html`）の描画を行わず、**論理・数値・空間制約を満たした Blueprint AST と確定座標 Layout IR** を出力するフロントエンドに専念する。最終描画はホストエージェント（Claude Code 等が社内テンプレートやネイティブ PowerPoint / Google Slides を直接操作）へ委譲する。`Matrix`・`TimelineGrid` の全見出し・データセル・結合セル（`colspan`/`rowspan`）・ガントバーは、ガター（列間 `4px`・行間 `4px`・見出し下 `6px`）を持つ **個別の非重複矩形領域** として Layout IR 上で座標確定され、セル内入れ子（`table_embedded`）はセル矩形の内側（padding `5px`）へ再帰配置される。
 
 ### 5.4 Shrink-to-Fit 2-Pass 空間ソルバー・17 規則 Linter・4 種自動修復
 

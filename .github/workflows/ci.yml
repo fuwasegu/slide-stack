@@ -28,7 +28,6 @@ jobs:
           uv run --python ${{ matrix.python-version }} \
             --with pytest \
             --with pytest-cov \
-            --with python-pptx \
             --with numpy \
             --with 'mcp>=1.2.0,<2' \
             pytest --cov=mcp --cov-report=term-missing --cov-report=xml --cov-fail-under=90 -v tests/ \
@@ -108,7 +107,6 @@ jobs:
         run: |
           uv run --python 3.11 \
             --with pytest \
-            --with python-pptx \
             --with numpy \
             --with 'mcp>=1.2.0,<2' \
-            python scripts/mutation_test.py --max-per-module 25 --workers 4 --min-score 38.0 --min-core-score 50.0 --show-survivors 5
+            python scripts/mutation_test.py --max-per-module 25 --workers 4 --min-score 42.0 --min-core-score 50.0 --show-survivors 5

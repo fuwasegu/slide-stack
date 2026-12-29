@@ -8,17 +8,17 @@
 #   "numpy>=1.26.0",
 #   "sentencepiece>=0.2.0",
 #   "protobuf>=4.25.0",
-#   "python-pptx>=1.0.0",
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v0.5.0: 3-Layer Architecture — All 23 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.6.0: 3-Layer Architecture — All 22 Tools)
 
 1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー）・
-3階（再帰的 Compositional Slide Compiler・Deck 視覚リズム監査・最適配分 DP）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
+3階（再帰的 Blueprint AST / Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
+スライド描画（PowerPoint / Google Slides / HTML 等）はホストエージェント側へ委譲し、本サーバーは検証済み AST と確定座標 Layout IR の提供に専念する。
 
 3層独立 Lazy Load（厳守）:
-  - 3階ツール（17–22）、2階 `solve_deck_argument`（既定）・`find_minimal_argument_fix`、1階 `audit_deck_numbers`:
+  - 3階ツール（18–22）、2階 `solve_deck_argument`（既定）・`find_minimal_argument_fix`、1階 `audit_deck_numbers`:
     純粋決定論的アルゴリズムのみ。Harrier も Qwen も一切ロードせず 0 秒起動。
   - 1階ツール（1–11） : 初回呼出時のみ Harrier 0.6B をロード。
   - 2階ツール（13–15）: 初回呼出時のみ Qwen3.5-2B をロード（--no-llm-sensor 時はロードしない）。
@@ -42,7 +42,6 @@ Slide Logic Solver MCP Server for slide-stack (v0.5.0: 3-Layer Architecture — 
    11. suggest_slide_topology   : 事前定義レイアウト Prior × 1階 AU 階層 × 2階 DF-QuAD から最適トポロジー候補を推薦
    12. lint_slide_layout        : 17規則 Linter + 2-Pass 高密度空間ソルバー（Layout IR & 占有率計測）
    13. evaluate_layout_edits    : 4種自動修復＋カスタム案を比較・ランキング
-   14. compile_slide            : 単一 Layout IR から SVG / HTML / 編集可能 PPTX（add_table 禁止）を生成＆監査
 
 オフライン自己テスト:
   uv run mcp/slide_logic_mcp.py --self-test --demo
@@ -96,7 +95,6 @@ from slide_logic.layer3_deck_rhythm import (  # noqa: E402
     lint_deck_visual_rhythm as _l3_lint_deck_visual_rhythm,
 )
 from slide_logic.layer3_priors import suggest_slide_topology as _l3_suggest_topology  # noqa: E402
-from slide_logic.layer3_render_pptx import compile_slides as _l3_compile_slides  # noqa: E402
 from slide_logic.layer3_solver import (  # noqa: E402
     evaluate_layout_edits as _l3_evaluate_layout_edits,
     lint_and_solve_slide as _l3_lint_and_solve_slide,
@@ -565,27 +563,6 @@ def build_mcp_server(holder: DualLazyEngineHolder):
         )
 
     @mcp.tool()
-    def compile_slide(
-        slides_ast: list[dict[str, Any]],
-        output_dir: str,
-        formats: list[str] | None = None,
-        deck_name: str = "slides",
-        theme: dict[str, str] | None = None,
-        theme_path: str | None = None,
-        allow_fail: bool = False,
-    ) -> dict[str, Any]:
-        """[Layer 3 / 0秒起動] 単一 Layout IR から SVG / HTML / 編集可能ネイティブ PPTX（add_table 不使用・全セル個別長方形シェイプ）を同期コンパイルし、PPTX 自動監査結果を返します。"""
-        return _l3_compile_slides(
-            slides_ast=slides_ast,
-            output_dir=output_dir,
-            formats=formats or ["svg", "html", "pptx"],
-            deck_name=deck_name,
-            theme=theme,
-            theme_path=theme_path,
-            allow_fail=allow_fail,
-        )
-
-    @mcp.tool()
     def lint_deck_visual_rhythm(
         slides_ast: list[dict[str, Any]],
         theme: dict[str, str] | None = None,
@@ -645,10 +622,8 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         }
         l3_res = _l3_lint_and_solve_slide(l3_slide)
         assert l3_res["verdict"] in ("PASS", "WARN"), f"Unexpected L3 fail: {l3_res['issues']}"
+        assert "layout_ir" in l3_res and "root" in l3_res["layout_ir"]
         _l3_evaluate_layout_edits(l3_slide, include_auto_repairs=True)
-        comp = _l3_compile_slides([l3_slide], output_dir=str(Path(td) / "l3_out"), formats=["svg", "html", "pptx"], deck_name="selftest", allow_fail=True)
-        assert comp["pptx_audit"]["table_count"] == 0
-        assert comp["pptx_audit"]["out_of_bounds_count"] == 0
 
         # Deck visual rhythm (zero ML load)
         rhythm_mono = _l3_lint_deck_visual_rhythm([l3_slide, l3_slide, l3_slide], suggest_repairs=True)
@@ -853,11 +828,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 23 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 6) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 22 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 5) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.5.0 (3-Layer, 23 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.6.0 (3-Layer, 22 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -898,7 +873,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.5.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.6.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 

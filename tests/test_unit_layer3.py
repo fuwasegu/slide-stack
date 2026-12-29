@@ -1,14 +1,12 @@
-"""Fine-grained unit tests for Layer 3 schema, priors, linter, solver, SVG/PPTX rendering (all overlays & primitives)."""
+"""Fine-grained unit tests for Layer 3 schema, priors, linter, and Layout IR solver (all overlays & primitives)."""
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
-
-from PIL import Image
 
 from slide_logic.layer3_linter import lint_semantic_visual
 from slide_logic.layer3_priors import suggest_slide_topology
-from slide_logic.layer3_render_pptx import audit_pptx, compile_slides
 from slide_logic.layer3_schema import (
     CANVAS_H,
     CANVAS_W,
@@ -102,9 +100,12 @@ def test_allocate_1d_edge_cases():
     assert under3 is False and abs(sum(alloc3) - 200.0) < 1e-6
 
 
-def test_render_all_remaining_primitives_and_overlays_to_svg_and_pptx(tmp_path: Path):
+def test_solve_all_remaining_primitives_and_overlays_to_layout_ir(tmp_path: Path):
     img_path = tmp_path / "sample.png"
-    Image.new("RGB", (160, 90), (30, 58, 138)).save(img_path)
+    # Minimal valid 1x1 PNG (zero Pillow dependency)
+    img_path.write_bytes(
+        base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC")
+    )
 
     slides = [
         {
@@ -205,15 +206,16 @@ def test_render_all_remaining_primitives_and_overlays_to_svg_and_pptx(tmp_path: 
         },
     ]
 
-    out = compile_slides(slides, output_dir=str(tmp_path / "full_out"), formats=["svg", "html", "pptx"], deck_name="unit_full", allow_fail=True)
-    assert out["slide_count"] == 2
-    assert out["pptx_audit"]["table_count"] == 0
-    assert out["pptx_audit"]["out_of_bounds_count"] == 0
-    assert 6.59 <= out["pptx_audit"]["min_body_pt"] <= out["pptx_audit"]["max_body_pt"] <= 9.01
-    audit = audit_pptx(out["pptx_path"])
-    assert audit["passed"] is True
+    for s in slides:
+        solved = lint_and_solve_slide(s)
+        ir = solved["layout_ir"]
+        box = ir["root"]["box"]
+        assert 0.0 <= box["x"] and box["x"] + box["w"] <= CANVAS_W + 0.5
+        assert 0.0 <= box["y"] and box["y"] + box["h"] <= CANVAS_H + 0.5
+        assert ir["metrics"]["min_body_font_px"] >= 8.79
+        assert ir["metrics"]["max_body_font_px"] <= 12.01
 
-    # Also verify non-ASCII / vertical Split arrow connector in solver
+    # Verify vertical Split arrow connector in Layout IR solver
     v_arrow = {
         "id": "v_arr",
         "title": "縦矢印Splitテスト",
@@ -233,16 +235,12 @@ def test_render_all_remaining_primitives_and_overlays_to_svg_and_pptx(tmp_path: 
     }
     res_v = lint_and_solve_slide(v_arrow)
     assert len(res_v["layout_ir"]["root"]["connectors"]) == 1
-    out_v = compile_slides([v_arrow], output_dir=str(tmp_path / "v_out"), formats=["svg", "pptx"], allow_fail=True)
-    assert out_v["pptx_audit"]["table_count"] == 0
+    assert res_v["verdict"] in ("PASS", "WARN")
 
 
-def test_layer3_schema_priors_svg_and_pptx_invariants(tmp_path: Path):
-    import xml.etree.ElementTree as ET
+def test_layer3_schema_priors_and_layout_ir_invariants():
     from slide_logic import layer3_schema as sc
     from slide_logic.layer3_priors import _has_attack_and_rebuttal, _has_three_tier_au_ladder, suggest_slide_topology
-    from slide_logic.layer3_render_pptx import _rgb
-    from slide_logic.layer3_render_svg import _esc, render_slide_svg
 
     # Geometry constants & clamp_rect invariants
     assert sc.BODY_W == sc.CANVAS_W - 2.0 * sc.MARGIN_X
@@ -263,15 +261,11 @@ def test_layer3_schema_priors_svg_and_pptx_invariants(tmp_path: Path):
     topo_tbd = suggest_slide_topology("contrast", l2_result={"verdict": "FAIL", "deficiencies": [{"type": "MISSING_PILLAR", "severity": "critical", "detail": "費用不足"}]})
     assert topo_tbd["has_tbd_placeholders"] is True
 
-    # SVG escaping & well-formed XML + PPTX hex fallback
-    assert _esc('a"b<c>&') == "a&quot;b&lt;c&gt;&amp;"
-    assert _rgb("BAD") is not None
-    assert _rgb("#1E293B") != _rgb("#FFFFFF")
-
+    # Sequence chevron Layout IR bounds & font invariants
     slide = {
-        "id": "svg_chk",
+        "id": "ir_chk",
         "title": 'A & B "Quote" Check',
-        "lead_message": "SVGのXML整形式とエスケープを検証する。",
+        "lead_message": "Layout IRの座標・フォント境界を検証する。",
         "intent": {"primary_logic": "sequence", "page_role": "process"},
         "body": {
             "type": "Sequence",
@@ -284,51 +278,9 @@ def test_layer3_schema_priors_svg_and_pptx_invariants(tmp_path: Path):
         "overlays": [],
     }
     solved = lint_and_solve_slide(slide)
-    svg_txt = render_slide_svg(solved["layout_ir"], sc.DEFAULT_THEME)
-    root = ET.fromstring(svg_txt)
-    assert root.tag.endswith("svg")
-    assert "A &amp; B &quot;Quote&quot; Check" in svg_txt
-    out = compile_slides([slide], output_dir=str(tmp_path / "chk"), formats=["pptx"], allow_fail=True)
-    assert out["pptx_audit"]["passed"] is True
-
-    # Verify SVG geometry invariants: finite positive sizes & right-pointing chevron polygon
-    from slide_logic.layer3_render_svg import _svg_chevron_points
-    pts_str = _svg_chevron_points({"x": 100.0, "y": 200.0, "w": 160.0, "h": 40.0}, is_first=True, is_last=False)
-    pts = [tuple(map(float, pair.split(","))) for pair in pts_str.split()]
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    assert min(xs) == 100.0 and max(xs) == 260.0
-    assert min(ys) == 200.0 and max(ys) == 240.0
-    # Tip of non-last chevron reaches right edge at vertical midpoint
-    assert (260.0, 220.0) in pts
-
-    for el in root.iter():
-        tag = el.tag.split("}")[-1]
-        if tag == "rect":
-            w = float(el.attrib.get("width", "0"))
-            h = float(el.attrib.get("height", "0"))
-            x = float(el.attrib.get("x", "0"))
-            y = float(el.attrib.get("y", "0"))
-            assert w >= 0.0 and h >= 0.0
-            assert -1.0 <= x <= sc.CANVAS_W + 1.0
-            assert -1.0 <= y <= sc.CANVAS_H + 1.0
-
-    # Verify PPTX shapes stay within slide canvas bounds & distinct emphasis colors appear
-    from pptx import Presentation
-    prs = Presentation(out["pptx_path"])
-    assert len(prs.slides) == 1
-    sw, sh = prs.slide_width, prs.slide_height
-    fill_rgbs = set()
-    for shp in prs.slides[0].shapes:
-        assert shp.left >= -5000 and shp.top >= -5000
-        assert shp.left + shp.width <= sw + 5000
-        assert shp.top + shp.height <= sh + 5000
-        try:
-            if shp.fill.type is not None and shp.fill.fore_color and shp.fill.fore_color.rgb:
-                fill_rgbs.add(str(shp.fill.fore_color.rgb))
-        except Exception:
-            pass
-    assert len(fill_rgbs) >= 2
+    ir = solved["layout_ir"]
+    assert 0.0 <= ir["root"]["box"]["x"] and ir["root"]["box"]["x"] + ir["root"]["box"]["w"] <= sc.CANVAS_W + 0.5
+    assert 8.79 <= ir["metrics"]["min_body_font_px"] <= ir["metrics"]["max_body_font_px"] <= 12.01
 
     # Verify Split child boxes partition parent width without overlapping
     sp_slide = {

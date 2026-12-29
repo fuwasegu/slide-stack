@@ -1,4 +1,4 @@
-"""Pure-stdlib shadow AST mutation tester for all 13 `mcp/slide_logic/` modules.
+"""Pure-stdlib shadow AST mutation tester for all 11 `mcp/slide_logic/` modules.
 
 Never mutates repository files in-place. Each worker maintains its own copied `mcp/`
 shadow directory, runs pytest with `SLIDE_STACK_MCP_DIR=<shadow>` and `PYTHONPATH=<shadow>`,
@@ -8,8 +8,8 @@ Includes a startup canary check verifying that a forced mutant actually causes p
 (so stale imports or wrong paths can never produce fake 100% mutation scores).
 
 Usage:
-  uv run --python 3.11 --with pytest --with python-pptx --with numpy --with 'mcp>=1.2.0,<2' \
-    python scripts/mutation_test.py --max-per-module 25 --workers 4 --min-score 75.0
+  uv run --python 3.11 --with pytest --with numpy --with 'mcp>=1.2.0,<2' \
+    python scripts/mutation_test.py --max-per-module 25 --workers 4 --min-score 50.0
 """
 
 from __future__ import annotations
@@ -44,8 +44,6 @@ MODULE_TEST_MAP: dict[str, list[str]] = {
     "layer3_deck_rhythm.py": ["tests/test_unit_layer3_deck_rhythm.py"],
     "layer3_deck_budget.py": ["tests/test_unit_layer3_deck_budget.py"],
     "layer3_solver.py": ["tests/test_unit_layer3.py", "tests/test_layer3_solver.py"],
-    "layer3_render_svg.py": ["tests/test_unit_layer3.py", "tests/test_layer3_solver.py", "tests/test_e2e_pipeline.py"],
-    "layer3_render_pptx.py": ["tests/test_unit_layer3.py", "tests/test_layer3_solver.py", "tests/test_e2e_pipeline.py"],
 }
 
 REL_SWAP = {

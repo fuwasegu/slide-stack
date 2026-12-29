@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "slide-stack"
-version = "0.5.0"
-description = "3-layer deterministic MCP server (Geometry Linter, DF-QuAD Argument Solver, Compositional Slide Compiler) and 8 Agent Skills for slide authoring."
+version = "0.6.0"
+description = "3-layer deterministic MCP server (Geometry Linter, DF-QuAD Argument Solver, Verified Slide Blueprint AST & Layout IR Compiler) and 8 Agent Skills for slide authoring."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -17,7 +17,6 @@ dependencies = [
   "numpy>=1.26.0",
   "sentencepiece>=0.2.0",
   "protobuf>=4.25.0",
-  "python-pptx>=1.0.0",
 ]
 
 [project.optional-dependencies]
