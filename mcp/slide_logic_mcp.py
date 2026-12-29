@@ -1,0 +1,596 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "mcp>=1.2.0,<2",
+#   "torch>=2.4.0",
+#   "transformers>=4.51.0",
+#   "sentence-transformers>=4.1.0",
+#   "numpy>=1.26.0",
+#   "sentencepiece>=0.2.0",
+#   "protobuf>=4.25.0",
+#   "python-pptx>=1.0.0",
+# ]
+# ///
+"""
+Slide Logic Solver MCP Server for slide-stack (v2.0: 3-Layer Architecture — All 14 Tools)
+
+1階（横の幾何学 Linter）・2階（縦の DF-QuAD 論証ソルバー）・3階（再帰的 Compositional Slide Compiler）を
+1 本の決定論的 MCP サーバー（stdio）として統合提供する。
+
+3層独立 Lazy Load（厳守）:
+  - 3階ツール（11–14）: 純粋決定論的アルゴリズムのみ。Harrier も Qwen も一切ロードせず 0 秒起動。
+  - 1階ツール（1–7）  : 初回呼出時のみ Harrier 0.6B をロード。
+  - 2階ツール（8–10） : 初回呼出時のみ Qwen3.5-2B をロード（--no-llm-sensor 時はロードしない）。
+
+提供する MCP ツール（全 14 種）:
+  [Layer 1: 横の整合性・概念座標系]
+    1. scan_unknown_terms       : 2軸スキャナーで未知語（硬直）と多義語（可変）を自動抽出
+    2. get_glossary             : プロジェクト用語集 (glossary.json) を読み込み
+    3. update_glossary          : ヒアリングした1行定義を glossary.json へ追記・保存
+    4. lint_slide               : 単一スライド（親＋兄弟）の段差・包含・重複・グルーピング案を診断
+    5. lint_outline             : Markdown アウトライン（複数階層ツリー）の全親ノードを一括診断
+    6. evaluate_rewrites        : リライト候補・新見出し候補を幾何空間で実測採点
+    7. export_visual_map        : 1階ポアンカレ風ハイブリッドマップを HTML 書き出し
+
+  [Layer 2: 縦の論証構造ソルバー ＆ 欠損逆算]
+    8. solve_argument           : 主張 C × データ D から QBAF (DF-QuAD) を解き σ(C)・欠損 Δσ(C) を返却
+    9. evaluate_argument_edits  : 複数修正シナリオを DF-QuAD 上で一括シミュレーション・ランキング
+   10. export_argument_map      : 2階 QBAF 論証構造 DAG と欠損逆算リストを自己完結型 HTML 書き出し
+
+  [Layer 3: 再帰的 Compositional Slide Compiler（純粋決定論的・0秒起動）]
+   11. suggest_slide_topology   : 事前定義レイアウト Prior × 1階 AU 階層 × 2階 DF-QuAD から最適トポロジー候補を推薦
+   12. lint_slide_layout        : 17規則 Linter + 2-Pass 高密度空間ソルバー（Layout IR & 占有率計測）
+   13. evaluate_layout_edits    : 4種自動修復＋カスタム案を比較・ランキング
+   14. compile_slide            : 単一 Layout IR から SVG / HTML / 編集可能 PPTX（add_table 禁止）を生成＆監査
+
+オフライン自己テスト:
+  uv run mcp/slide_logic_mcp.py --self-test --demo
+  uv run mcp/slide_logic_mcp.py --self-test --demo --no-llm-sensor
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+# Expose mcp/ directory on sys.path WITHOUT creating mcp/__init__.py (which would shadow PyPI `mcp`).
+_MCP_DIR = str(Path(__file__).resolve().parent)
+if _MCP_DIR not in sys.path:
+    sys.path.insert(0, _MCP_DIR)
+
+from slide_logic.layer1_geometry import (  # noqa: E402
+    MAP_HTML_TEMPLATE,
+    DemoEmbedder,
+    SlideLogicEngine,
+    UniversalEmbedder,
+    load_glossary,
+    log_err,
+    resolve_device,
+    save_glossary_entries,
+)
+from slide_logic.layer2_argument import (  # noqa: E402
+    ARGUMENT_HTML_TEMPLATE,
+    ArgumentSolverEngine,
+    CausalMCQLogitScorer,
+    DemoLLMScorer,
+)
+from slide_logic.layer3_priors import suggest_slide_topology as _l3_suggest_topology  # noqa: E402
+from slide_logic.layer3_render_pptx import compile_slides as _l3_compile_slides  # noqa: E402
+from slide_logic.layer3_solver import (  # noqa: E402
+    evaluate_layout_edits as _l3_evaluate_layout_edits,
+    lint_and_solve_slide as _l3_lint_and_solve_slide,
+)
+
+
+# ===========================================================================
+# 3-Layer Independent Lazy Engine Holder
+# ===========================================================================
+class DualLazyEngineHolder:
+    """
+    3層独立遅延ロード管理:
+      - Layer 3 ツールは本 holder に一切触れず 0 秒起動（_l1, _l2 は None のまま）
+      - get_layer1(): Embedder (Harrier 0.6B) のみを初回ロード
+      - get_layer2(): Layer 1 を共有した上で、--no-llm-sensor でなければ Qwen3.5-2B を初回ロード
+    """
+
+    def __init__(
+        self,
+        embed_model: str,
+        llm_model: str,
+        no_llm_sensor: bool = False,
+        device: str | None = None,
+        dtype: str = "auto",
+        demo: bool = False,
+    ):
+        self.embed_model = embed_model
+        self.llm_model = llm_model
+        self.no_llm_sensor = no_llm_sensor
+        self.device = device
+        self.dtype = dtype
+        self.demo = demo
+        self._l1: SlideLogicEngine | None = None
+        self._l2: ArgumentSolverEngine | None = None
+        self._lock = threading.Lock()
+
+    def get_layer1(self) -> SlideLogicEngine:
+        if self._l1 is None:
+            with self._lock:
+                if self._l1 is None:
+                    if self.demo:
+                        emb: UniversalEmbedder | DemoEmbedder = DemoEmbedder()
+                    else:
+                        dev = resolve_device(self.device)
+                        emb = UniversalEmbedder(self.embed_model, device=dev)
+                    self._l1 = SlideLogicEngine(emb)
+        return self._l1
+
+    def get_layer2(self) -> ArgumentSolverEngine:
+        if self._l2 is None:
+            l1 = self.get_layer1()
+            with self._lock:
+                if self._l2 is None:
+                    if self.no_llm_sensor:
+                        scorer: CausalMCQLogitScorer | DemoLLMScorer | None = None
+                    elif self.demo:
+                        scorer = DemoLLMScorer()
+                    else:
+                        dev = resolve_device(self.device)
+                        scorer = CausalMCQLogitScorer(self.llm_model, device=dev, dtype_arg=self.dtype)
+                    self._l2 = ArgumentSolverEngine(l1, scorer)
+        return self._l2
+
+
+# ===========================================================================
+# MCP Server Wiring (FastMCP — All 14 Tools)
+# ===========================================================================
+def build_mcp_server(holder: DualLazyEngineHolder):
+    try:
+        from mcp.server.fastmcp import FastMCP
+    except ModuleNotFoundError:
+        from mcp.server.mcpserver import MCPServer as FastMCP
+
+    mcp = FastMCP(
+        name="slide-stack",
+        instructions=(
+            "Deterministic 3-layer logic linter, argument solver, and compositional slide compiler. "
+            "Layer 1 checks horizontal granularity (AU), containment, overlap, and unknown terms. "
+            "Layer 2 evaluates whether a claim C is supported by data D using QBAF (DF-QuAD), "
+            "independent Harrier pillar auditing, and counterfactual deficiency backtracking (Δσ(C)). "
+            "Layer 3 is pure deterministic (zero ML model load): recommends empirical topologies, "
+            "runs the 17-rule semantic-visual & density linter (incl. L3_SPARSE_UNDERFILL), "
+            "simulates 4 auto-repairs, and compiles unified SVG/HTML/editable PPTX (zero add_table()). "
+            "Never fabricate a passing slide from insufficient evidence."
+        ),
+    )
+
+    # --- Layer 1 Tools (1-7) ---
+    @mcp.tool()
+    def scan_unknown_terms(
+        texts: list[str],
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        ignored_terms: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """[Layer 1] テキスト群から未知語（硬直）と文脈多義語（可変）を2軸スキャナーで自動抽出します。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.scan_terms(texts=texts, glossary=g, ignored_terms=ignored_terms)
+
+    @mcp.tool()
+    def get_glossary(glossary_path: str) -> dict[str, Any]:
+        """[Layer 1] 指定パスのプロジェクト用語集 JSON を読み込みます。"""
+        g = load_glossary(glossary_path, None)
+        return {"glossary_path": str(Path(glossary_path).expanduser().resolve()), "total_terms": len(g), "glossary": g}
+
+    @mcp.tool()
+    def update_glossary(glossary_path: str, entries: dict[str, str]) -> dict[str, Any]:
+        """[Layer 1] ヒアリングした1行定義をプロジェクト用語集 JSON に追記・保存します。"""
+        return save_glossary_entries(glossary_path, entries)
+
+    @mcp.tool()
+    def lint_slide(
+        parent: str,
+        items: list[str],
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+        thresholds: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        """[Layer 1] 単一スライド（親＋並列項目）の抽象度段差・包含・重複・グルーピング案を診断します。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        res = eng.lint_slide(parent=parent, items=items, glossary=g, use_glossary=use_glossary, thresholds=thresholds)
+        res.pop("sim_on", None)
+        for nd in res.get("nodes", []):
+            nd.pop("x", None)
+            nd.pop("y", None)
+        return res
+
+    @mcp.tool()
+    def lint_outline(
+        markdown_outline: str,
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+        thresholds: dict[str, float] | None = None,
+    ) -> dict[str, Any]:
+        """[Layer 1] Markdown 多階層構成の全親ノードを一括診断します。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.lint_outline(markdown_outline=markdown_outline, glossary=g, use_glossary=use_glossary, thresholds=thresholds)
+
+    @mcp.tool()
+    def evaluate_rewrites(
+        parent: str,
+        items: list[str],
+        target_index: int,
+        candidates: list[str],
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 1] リライト候補・新見出し候補を幾何空間で実測・採点しランキングします。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.evaluate_rewrites(
+            parent=parent, items=items, target_index=target_index, candidates=candidates, glossary=g, use_glossary=use_glossary
+        )
+
+    @mcp.tool()
+    def export_visual_map(
+        parent: str,
+        items: list[str],
+        output_path: str,
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 1] 単一スライドのポアンカレ風ハイブリッドマップを自己完結型 HTML へ書き出します。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        res = eng.lint_slide(parent=parent, items=items, glossary=g, use_glossary=use_glossary)
+        out_p = Path(output_path).expanduser()
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(MAP_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(res, ensure_ascii=False)), encoding="utf-8")
+        return {
+            "output_path": str(out_p.resolve()),
+            "status": res["status"],
+            "spread_off_au": res["spread_off_au"],
+            "warning_count": len(res["warnings"]),
+        }
+
+    # --- Layer 2 Tools (8-10) ---
+    @mcp.tool()
+    def solve_argument(
+        claim: str,
+        items: list[dict[str, Any] | str],
+        scheme: str = "decision_proposal",
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+        pass_threshold: float = 0.70,
+    ) -> dict[str, Any]:
+        """
+        [Layer 2] 主張 C と手持ちデータ群 D から QBAF (DF-QuAD) を解き、論証強度 σ(C)・最適 DAG・
+        反事実感度 Δσ(C) 降順の欠損リスト・ハイブリッド監査ヒント（audit_hints）を返します。
+        """
+        eng2 = holder.get_layer2()
+        g = load_glossary(glossary_path, glossary)
+        return eng2.solve_argument(
+            claim=claim,
+            items=items,
+            scheme=scheme,
+            glossary=g,
+            use_glossary=use_glossary,
+            pass_threshold=pass_threshold,
+        )
+
+    @mcp.tool()
+    def evaluate_argument_edits(
+        claim: str,
+        items: list[dict[str, Any] | str],
+        scenarios: list[dict[str, Any]],
+        scheme: str = "decision_proposal",
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+        pass_threshold: float = 0.70,
+    ) -> dict[str, Any]:
+        """[Layer 2] 複数の修正シナリオを DF-QuAD 上で一括シミュレーションし、PASS 可否と σ(C) 改善幅でランキングします。"""
+        eng2 = holder.get_layer2()
+        g = load_glossary(glossary_path, glossary)
+        return eng2.evaluate_argument_edits(
+            claim=claim,
+            items=items,
+            scenarios=scenarios,
+            scheme=scheme,
+            glossary=g,
+            use_glossary=use_glossary,
+            pass_threshold=pass_threshold,
+        )
+
+    @mcp.tool()
+    def export_argument_map(
+        claim: str,
+        items: list[dict[str, Any] | str],
+        output_path: str,
+        scheme: str = "decision_proposal",
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+        pass_threshold: float = 0.70,
+    ) -> dict[str, Any]:
+        """[Layer 2] 論証構造 DAG と欠損逆算リストを自己完結型 HTML へ書き出します。"""
+        eng2 = holder.get_layer2()
+        g = load_glossary(glossary_path, glossary)
+        res = eng2.solve_argument(
+            claim=claim,
+            items=items,
+            scheme=scheme,
+            glossary=g,
+            use_glossary=use_glossary,
+            pass_threshold=pass_threshold,
+        )
+        out_p = Path(output_path).expanduser()
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(
+            ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(res, ensure_ascii=False)),
+            encoding="utf-8",
+        )
+        return {
+            "output_path": str(out_p.resolve()),
+            "verdict": res["verdict"],
+            "sigma_claim": res["sigma_claim"],
+            "critical_deficiency_count": res["critical_deficiency_count"],
+        }
+
+    # --- Layer 3 Tools (11-14: Pure Deterministic, Zero ML Model Load) ---
+    @mcp.tool()
+    def suggest_slide_topology(
+        primary_logic: str,
+        secondary_logic: str | None = None,
+        page_role: str | None = None,
+        l2_result: dict[str, Any] | None = None,
+        l1_result: dict[str, Any] | None = None,
+        top_k: int = 3,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] 事前定義レイアウト Prior × 1階 AU 階層 × 2階 DF-QuAD 結果から最適なスライドトポロジー候補を推薦します。未解消欠損は捏造せず [TBD: ...] プレースホルダーを挿入します。"""
+        return _l3_suggest_topology(
+            primary_logic=primary_logic,
+            secondary_logic=secondary_logic,
+            page_role=page_role,
+            l2_result=l2_result,
+            l1_result=l1_result,
+            top_k=top_k,
+        )
+
+    @mcp.tool()
+    def lint_slide_layout(
+        slide_ast: dict[str, Any],
+        theme: dict[str, str] | None = None,
+        theme_path: str | None = None,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] Compositional Slide AST に対し全17規則 Linter（L3_SPARSE_UNDERFILL 含む）と高密度 2-Pass 空間ソルバーを実行し、verdict・issues・metrics・layout_ir を返します。"""
+        return _l3_lint_and_solve_slide(slide_ast=slide_ast, theme=theme, theme_path=theme_path)
+
+    @mcp.tool()
+    def evaluate_layout_edits(
+        slide_ast: dict[str, Any],
+        scenarios: list[dict[str, Any]] | None = None,
+        include_auto_repairs: bool = True,
+        theme: dict[str, str] | None = None,
+        theme_path: str | None = None,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] 4種自動修復（rebalance_ratios / cross_slide_zoom_extract / cross_slide_focus_step / cross_slide_carry_over）とカスタム案を一括評価・ランキングします。"""
+        return _l3_evaluate_layout_edits(
+            slide_ast=slide_ast,
+            scenarios=scenarios,
+            include_auto_repairs=include_auto_repairs,
+            theme=theme,
+            theme_path=theme_path,
+        )
+
+    @mcp.tool()
+    def compile_slide(
+        slides_ast: list[dict[str, Any]],
+        output_dir: str,
+        formats: list[str] | None = None,
+        deck_name: str = "slides",
+        theme: dict[str, str] | None = None,
+        theme_path: str | None = None,
+        allow_fail: bool = False,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] 単一 Layout IR から SVG / HTML / 編集可能ネイティブ PPTX（add_table 不使用・全セル個別長方形シェイプ）を同期コンパイルし、PPTX 自動監査結果を返します。"""
+        return _l3_compile_slides(
+            slides_ast=slides_ast,
+            output_dir=output_dir,
+            formats=formats or ["svg", "html", "pptx"],
+            deck_name=deck_name,
+            theme=theme,
+            theme_path=theme_path,
+            allow_fail=allow_fail,
+        )
+
+    return mcp
+
+
+# ===========================================================================
+# Self-Test Runner (Verifies 3-Layer Lazy Load + ALL 14 MCP Tools)
+# ===========================================================================
+def run_self_test(holder: DualLazyEngineHolder) -> None:
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        # --- Layer 3 FIRST: verify zero ML model load ---
+        assert holder._l1 is None and holder._l2 is None
+        topo = _l3_suggest_topology("contrast", page_role="decision")
+        assert topo["candidates"]
+        l3_slide = {
+            "id": "st_l3",
+            "title": "推奨案は投資対効果とリスク統制の両面で優位である",
+            "lead_message": "評価軸ごとの比較と推奨根拠をタイル型マトリクスと高密度カードで整理する。",
+            "intent": {"primary_logic": "contrast", "page_role": "decision"},
+            "body": topo["candidates"][0]["ast_skeleton"],
+            "overlays": topo["candidates"][0].get("recommended_overlays", []),
+        }
+        l3_res = _l3_lint_and_solve_slide(l3_slide)
+        assert l3_res["verdict"] in ("PASS", "WARN"), f"Unexpected L3 fail: {l3_res['issues']}"
+        _l3_evaluate_layout_edits(l3_slide, include_auto_repairs=True)
+        comp = _l3_compile_slides([l3_slide], output_dir=str(Path(td) / "l3_out"), formats=["svg", "html", "pptx"], deck_name="selftest", allow_fail=True)
+        assert comp["pptx_audit"]["table_count"] == 0
+        assert comp["pptx_audit"]["out_of_bounds_count"] == 0
+        assert holder._l1 is None and holder._l2 is None, "Layer 3 must NEVER load Layer 1 or Layer 2!"
+
+        # --- Layer 1 (Tools 1-7): must load _l1 only, NOT _l2 ---
+        l1 = holder.get_layer1()
+        assert holder._l1 is not None and holder._l2 is None
+
+        gpath = str(Path(td) / "glossary.json")
+        saved = save_glossary_entries(
+            gpath,
+            {
+                "内製化支援": "開発体制がない組織に自社サービスの開発力を醸成する支援",
+                "アセット": "AgentSkills や Linter などの開発支援ハーネス",
+            },
+        )
+        assert saved["total_terms"] == 2
+        sc = l1.scan_terms(["VXN連携の安定化", "ガバナンス整備"], glossary=load_glossary(gpath, None))
+        assert sc["total_scanned"] >= 2
+
+        items4 = ["採用強化", "AI駆動開発アセット開発", "AI駆動要件定義アセット開発", "Gitハンズオン"]
+        ls = l1.lint_slide("内製化支援", items4, glossary=load_glossary(gpath, None))
+        assert ls["item_count"] == 4
+
+        md = "# 内製化支援\n- 採用強化\n  - 要件定義\n  - 面接設計\n- 開発基盤整備\n  - アセット開発\n  - Gitハンズオン\n"
+        lo = l1.lint_outline(md, glossary=load_glossary(gpath, None))
+        assert lo["summary"]["total_parent_nodes"] == 3
+
+        rw = l1.evaluate_rewrites(
+            parent="売上拡大",
+            items=["新規獲得", "単価向上", "ボタン色変更"],
+            target_index=2,
+            candidates=["継続率向上", "解約率低減", "配色テスト"],
+            glossary={},
+        )
+        assert rw["best_candidate"] is not None
+
+        l1_html = Path(td) / "l1_map.html"
+        l1_html.write_text(MAP_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(ls, ensure_ascii=False)), encoding="utf-8")
+        assert l1_html.stat().st_size > 2000
+        assert holder._l2 is None, "Layer 1 must NOT load Layer 2!"
+
+        # --- Layer 2 (Tools 8-10 + DF-QuAD Math Invariants) ---
+        l2 = holder.get_layer2()
+        if holder.no_llm_sensor:
+            assert l2.scorer is None
+        base_items = [
+            {"id": "d0", "text": "失注が年3,000万円発生", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "problem_urgency"},
+            {"id": "d1", "text": "受注率12%向上が見込める", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "solution_efficacy"},
+            {"id": "d2", "text": "初期費用4,500万円で今期予算超過", "evidence_type": "quantitative", "role_override": "attack", "pillar_override": "feasibility_cost"},
+            {"id": "d3", "text": "セキュリティ審査が未完了で承認未了", "evidence_type": "qualitative", "role_override": "attack", "pillar_override": "risk_mitigation"},
+        ]
+        s_raw = l2.solve_argument("B社CRMを来月全社一斉導入すべき", base_items)
+        assert s_raw["verdict"] == "FAIL"
+        assert any(d["type"] == "UNDEFEATED_ATTACK" and d["severity"] == "critical" for d in s_raw["deficiencies"])
+
+        ed = l2.evaluate_argument_edits(
+            claim="B社CRMを来月全社一斉導入すべき",
+            items=base_items,
+            scenarios=[
+                {
+                    "name": "案A: 補助金圧縮＋承認完了対策を追加",
+                    "add_items": [
+                        {"id": "d4", "text": "補助金で予算枠内1,200万円へ圧縮", "evidence_type": "quantitative", "role_override": "rebuttal", "rebuts_override": "d2", "pillar_override": "feasibility_cost"},
+                        {"id": "d5", "text": "今週中にセキュリティ正式承認見込み", "evidence_type": "qualitative", "role_override": "rebuttal", "rebuts_override": "d3", "pillar_override": "risk_mitigation"},
+                    ],
+                },
+                {
+                    "name": "案B: 検証PoCへ主張をトーンダウン",
+                    "claim_override": "まず移行コストとセキュリティ要件を検証する小規模PoCを実施すべき",
+                    "update_items": [
+                        {"id": "d2", "role_override": "support"},
+                        {"id": "d3", "role_override": "support"},
+                    ],
+                },
+            ],
+        )
+        assert ed["best_scenario"] is not None
+        for sc_res in ed["ranked_scenarios"]:
+            assert sc_res["verdict"] == "PASS", f"Expected PASS for scenario {sc_res}"
+            assert sc_res["sigma_claim"] > s_raw["sigma_claim"] + 0.15
+
+        leap_items = [
+            {"id": "d0", "text": "解約率が8%から15%へ悪化", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "problem_urgency"},
+            {"id": "d1", "text": "ボタン配色統一でクリック率15%向上という一般調査がある", "evidence_type": "quantitative", "role_override": "leap", "pillar_override": "solution_efficacy"},
+            {"id": "d2", "text": "配色変更は150万円で実装可能", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "feasibility_cost"},
+        ]
+        s_leap = l2.solve_argument("解約率改善のためチャットボットの配色を刷新すべき", leap_items)
+        assert s_leap["verdict"] == "FAIL"
+        assert any(d["type"] == "MISSING_WARRANT" and d["severity"] == "critical" for d in s_leap["deficiencies"])
+
+        poc_audit = l2.solve_argument(
+            "まず小規模PoCを実施すべき",
+            [{"id": "d0", "text": "クリック率向上という一般調査がある", "evidence_type": "quantitative"}],
+        )
+        assert "audit_hints" in poc_audit
+
+        l2_html = Path(td) / "l2_arg_map.html"
+        l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
+        assert l2_html.stat().st_size > 2000
+
+    print("[SELF-TEST PASS] All 14 MCP tools (Layer 1: 7 + Layer 2: 3 + Layer 3: 4) + 3-layer lazy load verified!")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v2.0 (3-Layer, 14 tools, stdio)")
+    parser.add_argument(
+        "--embed-model",
+        type=str,
+        default=os.environ.get("SLIDE_LOGIC_EMBED_MODEL", "microsoft/harrier-oss-v1-0.6b"),
+        help="Layer 1 & Pillar Embedding model (default: microsoft/harrier-oss-v1-0.6b)",
+    )
+    parser.add_argument(
+        "--llm-model",
+        type=str,
+        default=os.environ.get("SLIDE_LOGIC_LLM_MODEL", "Qwen/Qwen3.5-2B"),
+        help="Layer 2 1-Token Logit LLM model (default: Qwen/Qwen3.5-2B)",
+    )
+    parser.add_argument(
+        "--no-llm-sensor",
+        action="store_true",
+        help="Lightweight mode: disable Layer 2 LLM sensor and rely on Harrier Pillar Audit + DF-QuAD + role_override",
+    )
+    parser.add_argument("--device", type=str, default=None, help="mps / cuda / cpu")
+    parser.add_argument("--dtype", type=str, choices=["auto", "bf16", "fp16", "fp32"], default="auto")
+    parser.add_argument("--preload", action="store_true", help="Preload Layer 1 embedder at startup")
+    parser.add_argument("--demo", action="store_true", help="Offline demo/test backends")
+    parser.add_argument("--self-test", action="store_true", help="Run self-test for all 14 tools and exit")
+    args = parser.parse_args()
+
+    holder = DualLazyEngineHolder(
+        embed_model=args.embed_model,
+        llm_model=args.llm_model,
+        no_llm_sensor=args.no_llm_sensor,
+        device=args.device,
+        dtype=args.dtype,
+        demo=args.demo,
+    )
+    if args.self_test:
+        run_self_test(holder)
+        return
+    if args.preload:
+        holder.get_layer1()
+
+    mcp = build_mcp_server(holder)
+    mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
+    log_err(f"Starting slide-stack MCP v2.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,172 @@
+# slide-stack
+
+> **TDD for Slides** — 決定論的な 3 層数理エンジン（1階：Embedding 幾何学 Linter ／ 2階：DF-QuAD 論証ソルバー ／ 3階：再帰的 Compositional Slide Compiler）と **全 8 Agent Skills・全 14 MCP ツール** で、企画発想・構成設計・論証検証・欠損調査・粒度整備から高密度な **SVG / HTML / 編集可能ネイティブ PPTX** まで一気通貫で構築するオープンソースのツールキットです。
+
+数理モデル・アルゴリズム・制約条件の詳細仕様は [CORE.md](CORE.md) を参照してください。
+
+---
+
+## 解決する課題
+
+LLM に企画メモをそのまま渡してスライドを生成すると、次の 2 つの問題が起きがちです。
+
+1. **強引な整合化・捏造**：手持ちの根拠が不十分だったり強い反証（予算超過・審査未了など）があっても、ある材料だけで説得力のあるスライドを組み上げてしまう。
+2. **概念階層の混在**：抽象度の異なる項目（上位方針と個別作業）や包含関係にある項目を平然と並列箇条書きにしてしまう。
+
+`slide-stack` は **「意味抽出・リライト・対話」をエージェントと人間** に委ね、**「計量・グラフ伝播・欠損逆算・レイアウト制約・描画コンパイル」を決定論的 MCP サーバー** へ分離する Neuro-Symbolic Hybrid 構成でこの問題を解消します。
+
+---
+
+## アーキテクチャ（全 8 スキル・全 14 MCP ツール）
+
+| 層 | スキル名 | 役割・主な出力 | 使用 MCP ツール |
+|---|---|---|---|
+| **上流 1** | `slide-ideation` | 目的/手段の分離・前提疑い・想定反論（全件 `[hypothesis]`）→ `./slide-work/01_ideation.md` | — |
+| **上流 2** | `slide-outline-architect` | 6 種の組み立て型で主張連鎖 `C1→C2→C3` と頁メタを設計 → `./slide-work/02_outline.md` | `lint_outline` |
+| **上流 3** | `slide-evidence-framer` | 1 項目 1 命題・事実/仮説 `τ` 分離・用語集同期 → `./glossary.json`, `03_briefs/slide_XX.json` | `scan_unknown_terms`, `update_glossary` |
+| **2階（縦の論証）** | `slide-argument-solver` | DF-QuAD 論証強度 `σ(C)`・欠損逆算 `Δσ(C)`・修正シミュレーション → `03_briefs/slide_XX.json` | `solve_argument`, `evaluate_argument_edits`, `export_argument_map` |
+| **調査** | `slide-gap-research` | `Δσ(C)` が最大の穴を狙い撃ち調査し DF-QuAD で即検証（捏造禁止） | `evaluate_argument_edits` |
+| **1階（横の整合）** | `slide-logic-linter` | 1 AU 抽象度段差・包含・重複・2階層クラスタリング・未知語スキャン | `scan_unknown_terms`, `get_glossary`, `update_glossary`, `lint_slide`, `lint_outline`, `evaluate_rewrites`, `export_visual_map` |
+| **3階（視覚コンパイル）** | `slide-blueprint-designer` | レイアウト Prior 推薦・10プリミティブ高密度 AST・17規則 Linter・SVG/HTML/PPTX → `04_ast/`, `05_output/` | `suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `compile_slide` |
+| **統合** | `slide-logic-workflow` | 現在地に応じた全 8 スキル自動ルーティング・フルコース実行 | 全 14 ツール連携 |
+
+### 3 層独立 Lazy Load
+- **3 階ツール（4種）**：純粋決定論的アルゴリズムのみ。ML モデルを一切ロードせず **0 秒起動**。
+- **1 階ツール（7種）**：初回呼出時のみ `microsoft/harrier-oss-v1-0.6b` をロード。
+- **2 階ツール（3種）**：初回呼出時のみ `Qwen/Qwen3.5-2B` をロード（`--no-llm-sensor` 指定時はロードしない）。
+
+### 3 階コンパイラの設計不変条件
+- **PowerPoint 標準テーブル（`add_table`）不使用**：`Matrix`・`TimelineGrid` の全セルをガター付き個別長方形シェイプ（タイル型マトリクス）として描画し、PPTX 自動監査で `table_count == 0` を強制。
+- **高密度タイポグラフィ & スカスカ防止**：`1280 × 720 px`（`13.333 × 7.5 in`）、タイトル 1 行（20px Bold）、リード文 2 行（13px SemiBold）、本文・セル `8.8〜12.0 px`（`6.6〜9.0 pt`）厳守。Shrink-to-Fit 行高キャップと `L3_SPARSE_UNDERFILL`（占有率 `< 35%` 警告）を搭載。
+- **単一 Layout IR 同期**：SVG / HTML / PPTX はすべて同一の確定座標 IR のみを描画し、レンダラ間でレイアウトがずれない。
+
+---
+
+## インストール
+
+前提：Python 3.11+ および [`uv`](https://docs.astral.sh/uv/) がインストールされていること。
+
+### 1. スキルの配置（全 8 スキル）
+
+Agent Skills CLI を使う場合：
+
+```bash
+npx skills add fuwasegu/slide-stack
+```
+
+リポジトリから直接配置する場合：
+
+```bash
+git clone https://github.com/fuwasegu/slide-stack.git
+cd slide-stack
+
+# グローバル (~/.claude/skills/) へ symlink 配置（推奨）
+./install.sh
+
+# 特定ディレクトリへコピー配置
+./install.sh --target /path/to/skills --copy
+
+# 超軽量モード（--no-llm-sensor）用の .mcp.json スニペットを出力
+./install.sh --lightweight
+```
+
+### 2. MCP サーバーの登録
+
+`./install.sh` が出力する JSON（または [mcp/mcp.full.example.json](mcp/mcp.full.example.json) / [mcp/mcp.lightweight.example.json](mcp/mcp.lightweight.example.json)）を `.mcp.json` に貼り付けてクライアントを再起動してください。
+
+```json
+{
+  "mcpServers": {
+    "slide-stack": {
+      "command": "uv",
+      "args": [
+        "run",
+        "/ABSOLUTE/PATH/TO/slide-stack/mcp/slide_logic_mcp.py",
+        "--embed-model",
+        "microsoft/harrier-oss-v1-0.6b",
+        "--llm-model",
+        "Qwen/Qwen3.5-2B"
+      ]
+    }
+  }
+}
+```
+
+> **超軽量モード**：`--llm-model` の代わりに `--no-llm-sensor` を指定すると、2B LLM を常駐させず `Harrier 0.6B` の独立 Pillar 監査と DF-QuAD 計算のみで稼働します（役割判定はエージェント側から `role_override` で渡します）。
+
+---
+
+## 動作確認（モデルダウンロード不要）
+
+```bash
+# オフライン自己テスト（全 14 ツール + 3 層独立 Lazy Load 検証）
+uv run mcp/slide_logic_mcp.py --self-test --demo
+uv run mcp/slide_logic_mcp.py --self-test --demo --no-llm-sensor
+
+# pytest スイート（回帰・3層 Lazy Load・Linter・E2E・PPTX 監査）
+uv run --python 3.11 --with pytest --with python-pptx --with numpy --with 'mcp>=1.2.0,<2' pytest -v tests/
+```
+
+---
+
+## 使い方（プロンプト例）
+
+サンプル入力は `examples/` 配下に同梱しています（`memo_argument_crm.md`, `memo_linter_inhouse.md`, `glossary.example.json`, `theme.example.json`）。
+
+- **一気通貫（全 8 スキル）**
+  > 「`examples/memo_argument_crm.md` から提案スライドの SVG / PPTX まで作って。論証の穴と粒度をチェックしたうえで、未解消リスクがあれば正直に `[TBD]` で残して」
+- **2 階のみ（論証・欠損逆算）**
+  > 「この提案メモの主張が今の材料で通るか判定して。足りないデータと改善シナリオ（補完 vs トーンダウン）を数値で比較して」
+- **1 階のみ（粒度・包含・重複）**
+  > 「`examples/memo_linter_inhouse.md` の箇条書きの粒度を lint して、必要なら 2 階層に整理して」
+- **3 階のみ（レイアウト AST・コンパイル）**
+  > 「この整理済みブリーフを高密度な比較マトリクス＋推奨カードに組んで、`allow_fail=False` で PPTX とプレビュー HTML を出力して」
+
+---
+
+## 共通中間データ契約（`./slide-work/`）
+
+| パス | 生成元 → 消費先 | 役割 |
+|---|---|---|
+| `./glossary.json` | `slide-evidence-framer` / 1階 → 全スキル | プロジェクト用語集（`{"用語": "1行定義"}`） |
+| `./slide-work/01_ideation.md` | `slide-ideation` → `slide-outline-architect` | 発想（5 セクション・全打ち手 `[hypothesis]`） |
+| `./slide-work/02_outline.md` | `slide-outline-architect` → `slide-evidence-framer` | 構成設計（`lint_outline` 監査済み） |
+| `./slide-work/03_briefs/slide_XX.json` | `slide-evidence-framer` ⇄ 2階 / 1階 / 調査 | 1項目1命題ブリーフ＋`l2_result`＋`l1_result` |
+| `./slide-work/04_ast/slide_XX.diagram.json` | `slide-blueprint-designer` ⇄ 3階 MCP | Compositional Slide AST（`verdict != "FAIL"`） |
+| `./slide-work/05_output/` | `compile_slide` → 人間 | `slide_XX.svg`, `deck_preview.html`, `deck.pptx` |
+
+---
+
+## ディレクトリ構成
+
+```text
+slide-stack/
+├── README.md
+├── CORE.md                              # 数理モデル・アルゴリズム・制約仕様
+├── LICENSE                              # MIT License
+├── install.sh                           # 全 8 スキル配置 & .mcp.json スニペット出力
+├── mcp/
+│   ├── slide_logic_mcp.py               # FastMCP エントリポイント（全 14 ツール）
+│   ├── mcp.full.example.json
+│   ├── mcp.lightweight.example.json
+│   └── slide_logic/
+│       ├── __init__.py
+│       ├── layer1_geometry.py           # 1階：1 AU 抽象度軸・Glossary OFF×ON・未知語スキャナー
+│       ├── layer2_argument.py           # 2階：1-Token Logit・Pillar 監査・DF-QuAD・欠損逆算
+│       ├── layer3_schema.py             # 3階：AST 型・タイポ定数・セマンティックテーマ
+│       ├── layer3_priors.py             # 3階：レイアウト Prior ＆ トポロジー推薦
+│       ├── layer3_linter.py             # 3階：17 規則 Linter（L3_SPARSE_UNDERFILL 含む）
+│       ├── layer3_solver.py             # 3階：2-Pass Shrink-to-Fit & 4 種自動修復
+│       ├── layer3_render_svg.py         # 3階：単一 IR -> SVG / HTML
+│       ├── layer3_render_pptx.py        # 3階：単一 IR -> 編集可能 PPTX（add_table 禁止）
+│       └── data/layout_priors.json      # 正規化済みデフォルト・レイアウト Prior
+├── skills/                              # 全 8 Agent Skills
+├── tests/                               # pytest スイート（単体・回帰・LazyLoad・E2E・PPTX 監査）
+└── examples/                            # 入力メモ・用語集・テーマのサンプル
+```
+
+---
+
+## ライセンス
+
+MIT License — 詳細は [LICENSE](LICENSE) を参照してください。

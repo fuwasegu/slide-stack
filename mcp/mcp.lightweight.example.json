@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "slide-stack": {
+      "command": "uv",
+      "args": [
+        "run",
+        "/ABSOLUTE/PATH/TO/slide-stack/mcp/slide_logic_mcp.py",
+        "--embed-model",
+        "microsoft/harrier-oss-v1-0.6b",
+        "--no-llm-sensor"
+      ]
+    }
+  }
+}

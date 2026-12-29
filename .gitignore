@@ -1,0 +1,18 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.uv-cache/
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Runtime & local work artifacts
+glossary.json
+slide-work/
+*.html
+*.pptx
+!examples/*.html

@@ -1,0 +1,1150 @@
+{
+  "schema_version": "2.0",
+  "meta": {
+    "description": "Default layout topology routing priors for slide-stack Layer 3",
+    "version": "2.0"
+  },
+  "shells": [
+    {
+      "shell": "Split",
+      "label": "対称・非対称分割 (H/V/3-zone)",
+      "share": 0.355,
+      "layout_weights": {
+        "split_lr_even": 0.4092,
+        "split_l_wide": 0.216,
+        "split_l_narrow": 0.1784,
+        "three_zone_lr": 0.1097,
+        "split_tb": 0.0867
+      }
+    },
+    {
+      "shell": "Single",
+      "label": "全幅1枠",
+      "share": 0.236,
+      "layout_weights": {
+        "full_table": 0.4472,
+        "full_figure": 0.3268,
+        "full_visual": 0.14,
+        "text_only": 0.0663,
+        "full_statement": 0.0197
+      }
+    },
+    {
+      "shell": "RepeatAxis",
+      "label": "同格の反復 (列/行/格子)",
+      "share": 0.184,
+      "layout_weights": {
+        "cols_2": 0.4069,
+        "cols_3": 0.2145,
+        "grid": 0.1767,
+        "cols_4": 0.082,
+        "rows": 0.0631,
+        "cols_5plus": 0.0568
+      }
+    },
+    {
+      "shell": "AxisTable",
+      "label": "見出し軸×中身",
+      "share": 0.135,
+      "layout_weights": {
+        "label_rows": 0.5064,
+        "timeline_grid": 0.4936
+      }
+    },
+    {
+      "shell": "FramedBand",
+      "label": "共通帯＋列",
+      "share": 0.046,
+      "layout_weights": {
+        "header_cols": 0.6329,
+        "cols_footer": 0.2532,
+        "sandwich": 0.1139
+      }
+    },
+    {
+      "shell": "NonGrid",
+      "label": "非格子・放射/自由重ね",
+      "share": 0.043,
+      "layout_weights": {
+        "free": 0.5405,
+        "center_radial": 0.4595
+      }
+    }
+  ],
+  "combinators": [
+    {
+      "family": "juxtapose_transform_chain",
+      "label": "並置・対比・変換",
+      "share": 0.419,
+      "op_weights": {
+        "claim_evidence": 0.2441,
+        "figure_note": 0.2053,
+        "figure_figure": 0.1734,
+        "concept_example": 0.1526,
+        "issue_solution": 0.0971,
+        "input_process_output": 0.0707,
+        "figure_conclusion": 0.0569
+      }
+    },
+    {
+      "family": "atomic",
+      "label": "単独完結",
+      "share": 0.207,
+      "op_weights": {
+        "single": 0.8399,
+        "text_only": 0.1601
+      }
+    },
+    {
+      "family": "overlay_indexlink",
+      "label": "重ね合わせ・番号結合",
+      "share": 0.149,
+      "op_weights": {
+        "overlay": 0.6172,
+        "legend_index": 0.3828
+      }
+    },
+    {
+      "family": "recursive_nest_zoom",
+      "label": "再帰入れ子・拡大",
+      "share": 0.127,
+      "op_weights": {
+        "process_output": 0.347,
+        "table_embedded": 0.3379,
+        "overview_detail": 0.3151
+      }
+    },
+    {
+      "family": "small_multiples",
+      "label": "同型反復",
+      "share": 0.098,
+      "op_weights": {
+        "repeat": 1.0
+      }
+    }
+  ],
+  "cross_slide_techniques": {
+    "minimap_anchor": {
+      "label": "全体図の小さな縮図で現在地を示す",
+      "share": 0.2875
+    },
+    "series_repeat": {
+      "label": "同じ型を中身だけ替えて繰り返す連作",
+      "share": 0.2648
+    },
+    "continuation": {
+      "label": "(1/2)などの続き",
+      "share": 0.2466
+    },
+    "state_transition": {
+      "label": "同じ図を段階的に足す・強調位置を動かす（太枠移動・他を薄く・右→次頁左）",
+      "share": 0.2011
+    }
+  },
+  "primitives": [
+    {
+      "type": "Card",
+      "variants": [
+        "bullets",
+        "label_box",
+        "card",
+        "row_panels",
+        "profile",
+        "statement",
+        "kpi",
+        "persona",
+        "dialogue"
+      ],
+      "share_of_structured": 0.249
+    },
+    {
+      "type": "Matrix",
+      "variants": [
+        "text_table",
+        "numeric_table",
+        "dense_list",
+        "raci",
+        "eval_mark",
+        "heatmap",
+        "options_compare",
+        "governance_table"
+      ],
+      "share_of_structured": 0.23
+    },
+    {
+      "type": "Sequence",
+      "variants": [
+        "chevron",
+        "step_flow",
+        "gantt",
+        "swimlane",
+        "roadmap",
+        "screen_flow",
+        "journey",
+        "stairs",
+        "funnel"
+      ],
+      "share_of_structured": 0.182
+    },
+    {
+      "type": "Hierarchy",
+      "variants": [
+        "system_arch",
+        "layers",
+        "org_chart",
+        "logic_tree",
+        "kpi_tree",
+        "concentric",
+        "house",
+        "pyramid",
+        "iceberg"
+      ],
+      "share_of_structured": 0.126
+    },
+    {
+      "type": "Relation",
+      "variants": [
+        "before_after",
+        "lr_mapping",
+        "named_compare",
+        "formula",
+        "converge"
+      ],
+      "share_of_structured": 0.068
+    },
+    {
+      "type": "Flow",
+      "variants": [
+        "data_flow",
+        "network",
+        "ecosystem",
+        "sequence_diagram"
+      ],
+      "share_of_structured": 0.061
+    },
+    {
+      "type": "Chart",
+      "variants": [
+        "bar",
+        "line",
+        "stacked_bar",
+        "scatter_2x2",
+        "bubble",
+        "pie",
+        "radar"
+      ],
+      "share_of_structured": 0.052
+    },
+    {
+      "type": "Cycle",
+      "variants": [
+        "hub_radial",
+        "cycle",
+        "venn",
+        "double_loop"
+      ],
+      "share_of_structured": 0.031
+    },
+    {
+      "type": "AssetSlot",
+      "variants": [
+        "device_mockup",
+        "photo",
+        "doc_sample",
+        "screenshot",
+        "map",
+        "logo_wall",
+        "illustration"
+      ],
+      "share_of_all": 0.174
+    }
+  ],
+  "deck_story_patterns": [
+    {
+      "id": "formal_proposal",
+      "label": "正式提案型（背景→課題→解決方針→実行計画→体制・見積）"
+    },
+    {
+      "id": "condition_to_value",
+      "label": "条件→価値型（制約・前提→設計方針→期待効果・ROI）"
+    },
+    {
+      "id": "research_report",
+      "label": "調査報告型（目的→調査結果→示唆→提言）"
+    },
+    {
+      "id": "case_driven",
+      "label": "事例起点型（先行事例→構造抽象化→自社適用案）"
+    },
+    {
+      "id": "concept_pitch",
+      "label": "コンセプト提案型（あるべき姿→ギャップ→変革シナリオ）"
+    },
+    {
+      "id": "mechanism_discussion",
+      "label": "仕組み討議型（全体アーキテクチャ→論点比較→合意事項）"
+    }
+  ],
+  "by_primary_logic": {
+    "layers": {
+      "logic_id": "layers",
+      "label": "層の積み重ね",
+      "top2_concentration": 0.861,
+      "entropy_h": 1.9412,
+      "entropy_tier": "direct",
+      "recommended_shell": "Single",
+      "shell_distribution": {
+        "Single": 0.5497,
+        "Split": 0.2095,
+        "RepeatAxis": 0.1086,
+        "AxisTable": 0.0797,
+        "FramedBand": 0.0272,
+        "NonGrid": 0.0254
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Hierarchy(layers)",
+          "prob": 0.5338
+        },
+        {
+          "primitive": "Hierarchy(system_arch)",
+          "prob": 0.3272
+        },
+        {
+          "primitive": "Hierarchy(pyramid)",
+          "prob": 0.139
+        }
+      ],
+      "recommended_combinators": [
+        "overlay",
+        "process_output"
+      ],
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.48
+    },
+    "translation": {
+      "logic_id": "translation",
+      "label": "読み替え",
+      "top2_concentration": 0.824,
+      "entropy_h": 1.6,
+      "entropy_tier": "direct",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.5768
+        },
+        {
+          "primitive": "Card",
+          "prob": 0.4232
+        }
+      ],
+      "recommended_combinators": [
+        "issue_solution",
+        "figure_note"
+      ],
+      "conclusion_placement": "top_lead_or_right_card",
+      "cross_slide_rate": 0.42
+    },
+    "schedule": {
+      "logic_id": "schedule",
+      "label": "時間上の配置",
+      "top2_concentration": 0.739,
+      "entropy_h": 2.303,
+      "entropy_tier": "direct",
+      "recommended_shell": "AxisTable",
+      "shell_distribution": {
+        "AxisTable": 0.4723,
+        "Split": 0.2168,
+        "Single": 0.1441,
+        "RepeatAxis": 0.1124,
+        "FramedBand": 0.0281,
+        "NonGrid": 0.0263
+      },
+      "primary_primitives": [
+        {
+          "primitive": "TimelineGrid(gantt)",
+          "prob": 0.4582
+        },
+        {
+          "primitive": "TimelineGrid(roadmap)",
+          "prob": 0.2808
+        },
+        {
+          "primitive": "Sequence(chevron)",
+          "prob": 0.261
+        }
+      ],
+      "recommended_combinators": [
+        "single",
+        "overlay"
+      ],
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.56
+    },
+    "center_periphery": {
+      "logic_id": "center_periphery",
+      "label": "中心と周辺",
+      "top2_concentration": 0.727,
+      "entropy_h": 1.7841,
+      "entropy_tier": "direct",
+      "recommended_shell": "NonGrid",
+      "shell_distribution": {
+        "NonGrid": 0.3971,
+        "Split": 0.2239,
+        "Single": 0.1488,
+        "RepeatAxis": 0.116,
+        "AxisTable": 0.0851,
+        "FramedBand": 0.029
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Cycle(hub_radial)",
+          "prob": 0.5089
+        },
+        {
+          "primitive": "Hierarchy(concentric)",
+          "prob": 0.4911
+        }
+      ],
+      "recommended_combinators": [
+        "figure_note",
+        "legend_index"
+      ],
+      "conclusion_placement": "center_hub_plus_lead",
+      "cross_slide_rate": 0.35
+    },
+    "hierarchy": {
+      "logic_id": "hierarchy",
+      "label": "上下・包含",
+      "top2_concentration": 0.697,
+      "entropy_h": 2.3777,
+      "entropy_tier": "direct",
+      "recommended_shell": "Single",
+      "shell_distribution": {
+        "Single": 0.5497,
+        "Split": 0.2095,
+        "RepeatAxis": 0.1086,
+        "AxisTable": 0.0797,
+        "FramedBand": 0.0272,
+        "NonGrid": 0.0254
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Tree(org_chart)",
+          "prob": 0.4321
+        },
+        {
+          "primitive": "Hierarchy(pyramid)",
+          "prob": 0.2649
+        },
+        {
+          "primitive": "Hierarchy(box_stack)",
+          "prob": 0.303
+        }
+      ],
+      "recommended_combinators": [
+        "single",
+        "figure_note"
+      ],
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.44
+    },
+    "matrix": {
+      "logic_id": "matrix",
+      "label": "掛け合わせ",
+      "top2_concentration": 0.68,
+      "entropy_h": 2.4019,
+      "entropy_tier": "direct",
+      "recommended_shell": "Single",
+      "shell_distribution": {
+        "Single": 0.5497,
+        "Split": 0.2095,
+        "RepeatAxis": 0.1086,
+        "AxisTable": 0.0797,
+        "FramedBand": 0.0272,
+        "NonGrid": 0.0254
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(heatmap)",
+          "prob": 0.4216
+        },
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.2584
+        },
+        {
+          "primitive": "Chart(scatter_2x2)",
+          "prob": 0.32
+        }
+      ],
+      "recommended_combinators": [
+        "single",
+        "table_embedded"
+      ],
+      "conclusion_placement": "top_lead_plus_focus",
+      "cross_slide_rate": 0.49
+    },
+    "sequence": {
+      "logic_id": "sequence",
+      "label": "手順",
+      "top2_concentration": 0.647,
+      "entropy_h": 2.4399,
+      "entropy_tier": "direct",
+      "recommended_shell": "FramedBand",
+      "shell_distribution": {
+        "FramedBand": 0.3996,
+        "Split": 0.2236,
+        "Single": 0.1487,
+        "RepeatAxis": 0.1159,
+        "AxisTable": 0.085,
+        "NonGrid": 0.0271
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Sequence(chevron)",
+          "prob": 0.4011
+        },
+        {
+          "primitive": "Sequence(step_flow)",
+          "prob": 0.2459
+        },
+        {
+          "primitive": "TimelineGrid(swimlane)",
+          "prob": 0.353
+        }
+      ],
+      "recommended_combinators": [
+        "process_output",
+        "overlay"
+      ],
+      "conclusion_placement": "top_lead_plus_footer_bar",
+      "cross_slide_rate": 0.62
+    },
+    "role_assignment": {
+      "logic_id": "role_assignment",
+      "label": "担い手への振り分け",
+      "top2_concentration": 0.576,
+      "entropy_h": 2.484,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "Single",
+      "shell_distribution": {
+        "Single": 0.5497,
+        "Split": 0.2095,
+        "RepeatAxis": 0.1086,
+        "AxisTable": 0.0797,
+        "FramedBand": 0.0272,
+        "NonGrid": 0.0254
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(raci)",
+          "prob": 0.3571
+        },
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.2189
+        },
+        {
+          "primitive": "TimelineGrid(swimlane)",
+          "prob": 0.424
+        }
+      ],
+      "recommended_combinators": [
+        "single",
+        "figure_note"
+      ],
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.51
+    },
+    "quantitative_share": {
+      "logic_id": "quantitative_share",
+      "label": "数値で大きさ・構成",
+      "top2_concentration": 0.523,
+      "entropy_h": 2.4859,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Chart(bar)",
+          "prob": 0.3243
+        },
+        {
+          "primitive": "Chart(stacked_bar)",
+          "prob": 0.1987
+        },
+        {
+          "primitive": "Matrix(numeric_table)",
+          "prob": 0.477
+        }
+      ],
+      "recommended_combinators": [
+        "claim_evidence",
+        "figure_note"
+      ],
+      "conclusion_placement": "top_lead_plus_callout",
+      "cross_slide_rate": 0.46
+    },
+    "response": {
+      "logic_id": "response",
+      "label": "課題・要件→答え",
+      "top2_concentration": 0.494,
+      "entropy_h": 2.4764,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.3063
+        },
+        {
+          "primitive": "Card",
+          "prob": 0.1877
+        },
+        {
+          "primitive": "Hierarchy(box_stack)",
+          "prob": 0.506
+        }
+      ],
+      "recommended_combinators": [
+        "issue_solution",
+        "figure_conclusion"
+      ],
+      "conclusion_placement": "right_recommendation_card",
+      "cross_slide_rate": 0.55
+    },
+    "flow": {
+      "logic_id": "flow",
+      "label": "人・物・情報の流れ",
+      "top2_concentration": 0.493,
+      "entropy_h": 2.476,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "Single",
+      "shell_distribution": {
+        "Single": 0.5497,
+        "Split": 0.2095,
+        "RepeatAxis": 0.1086,
+        "AxisTable": 0.0797,
+        "FramedBand": 0.0272,
+        "NonGrid": 0.0254
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Sequence(step_flow)",
+          "prob": 0.3057
+        },
+        {
+          "primitive": "TimelineGrid(swimlane)",
+          "prob": 0.1873
+        },
+        {
+          "primitive": "Cycle",
+          "prob": 0.507
+        }
+      ],
+      "recommended_combinators": [
+        "input_process_output",
+        "overlay"
+      ],
+      "conclusion_placement": "top_lead_plus_output",
+      "cross_slide_rate": 0.58
+    },
+    "contrast": {
+      "logic_id": "contrast",
+      "label": "差を見せて片方を勧める",
+      "top2_concentration": 0.42,
+      "entropy_h": 2.4029,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(eval_mark)",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Matrix(options_compare)",
+          "prob": 0.14
+        },
+        {
+          "primitive": "Card",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "issue_solution",
+        "claim_evidence"
+      ],
+      "conclusion_placement": "right_recommendation_card",
+      "cross_slide_rate": 0.45
+    },
+    "concretize": {
+      "logic_id": "concretize",
+      "label": "主張を実物で具体化",
+      "top2_concentration": 0.377,
+      "entropy_h": 2.4155,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "AssetSlot",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Card",
+          "prob": 0.14
+        },
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "concept_example",
+        "claim_evidence"
+      ],
+      "conclusion_placement": "top_lead_plus_side_card",
+      "cross_slide_rate": 0.53
+    },
+    "enumeration": {
+      "logic_id": "enumeration",
+      "label": "並列の一覧",
+      "top2_concentration": 0.376,
+      "entropy_h": 2.4157,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "RepeatAxis",
+      "shell_distribution": {
+        "RepeatAxis": 0.5105,
+        "Split": 0.2132,
+        "Single": 0.1417,
+        "AxisTable": 0.0811,
+        "FramedBand": 0.0276,
+        "NonGrid": 0.0258
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Card",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.14
+        },
+        {
+          "primitive": "Matrix(eval_mark)",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "repeat",
+        "single"
+      ],
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.47
+    },
+    "cause_effect": {
+      "logic_id": "cause_effect",
+      "label": "原因→結果",
+      "top2_concentration": 0.357,
+      "entropy_h": 2.4198,
+      "entropy_tier": "context_2_3",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Tree(logic_tree)",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Hierarchy(iceberg)",
+          "prob": 0.14
+        },
+        {
+          "primitive": "Sequence(step_flow)",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "issue_solution",
+        "figure_conclusion"
+      ],
+      "conclusion_placement": "right_conclusion_or_bottom_band",
+      "cross_slide_rate": 0.44
+    },
+    "overview_to_part": {
+      "logic_id": "overview_to_part",
+      "label": "全体→部分",
+      "top2_concentration": 0.311,
+      "entropy_h": 2.4264,
+      "entropy_tier": "composite",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Hierarchy(box_stack)",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.14
+        },
+        {
+          "primitive": "Tree",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "overview_detail",
+        "legend_index"
+      ],
+      "conclusion_placement": "left_overview_right_detail",
+      "cross_slide_rate": 0.68
+    },
+    "derivation": {
+      "logic_id": "derivation",
+      "label": "事実→結論",
+      "top2_concentration": 0.303,
+      "entropy_h": 2.4271,
+      "entropy_tier": "composite",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(eval_mark)",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Chart(bar)",
+          "prob": 0.14
+        },
+        {
+          "primitive": "Card",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "claim_evidence",
+        "figure_conclusion"
+      ],
+      "conclusion_placement": "right_recommendation_card",
+      "cross_slide_rate": 0.5
+    },
+    "expansion": {
+      "logic_id": "expansion",
+      "label": "範囲の拡大",
+      "top2_concentration": 0.308,
+      "entropy_h": 2.4267,
+      "entropy_tier": "composite",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Hierarchy(concentric)",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Sequence(stairs)",
+          "prob": 0.14
+        },
+        {
+          "primitive": "TimelineGrid(roadmap)",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "process_output",
+        "overlay"
+      ],
+      "conclusion_placement": "top_lead_plus_right_target",
+      "cross_slide_rate": 0.6
+    },
+    "mapping": {
+      "logic_id": "mapping",
+      "label": "要素どうしの対応",
+      "top2_concentration": 0.25,
+      "entropy_h": 2.4284,
+      "entropy_tier": "composite",
+      "recommended_shell": "Split",
+      "shell_distribution": {
+        "Split": 0.6343,
+        "Single": 0.134,
+        "RepeatAxis": 0.1045,
+        "AxisTable": 0.0767,
+        "FramedBand": 0.0261,
+        "NonGrid": 0.0244
+      },
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.28
+        },
+        {
+          "primitive": "Matrix(eval_mark)",
+          "prob": 0.14
+        },
+        {
+          "primitive": "Card",
+          "prob": 0.58
+        }
+      ],
+      "recommended_combinators": [
+        "figure_figure",
+        "legend_index"
+      ],
+      "conclusion_placement": "top_lead_plus_bridge",
+      "cross_slide_rate": 0.48
+    }
+  },
+  "by_logic_combo": {
+    "contrast|*|decision": {
+      "primary_logic": "contrast",
+      "secondary_logic": "*",
+      "page_role": "decision",
+      "recommended_shell": "Split",
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(eval_mark)",
+          "prob": 0.46
+        },
+        {
+          "primitive": "Card(recommendation)",
+          "prob": 0.34
+        },
+        {
+          "primitive": "Matrix(options_compare)",
+          "prob": 0.2
+        }
+      ],
+      "combinator": "issue_solution",
+      "conclusion_placement": "right_recommendation_card",
+      "cross_slide_rate": 0.42
+    },
+    "sequence|*|process": {
+      "primary_logic": "sequence",
+      "secondary_logic": "*",
+      "page_role": "process",
+      "recommended_shell": "FramedBand",
+      "primary_primitives": [
+        {
+          "primitive": "Sequence(chevron)",
+          "prob": 0.58
+        },
+        {
+          "primitive": "Sequence(step_flow)",
+          "prob": 0.26
+        },
+        {
+          "primitive": "TimelineGrid(swimlane)",
+          "prob": 0.16
+        }
+      ],
+      "combinator": "process_output",
+      "conclusion_placement": "top_lead_plus_footer_bar",
+      "cross_slide_rate": 0.62
+    },
+    "hierarchy|*|team": {
+      "primary_logic": "hierarchy",
+      "secondary_logic": "*",
+      "page_role": "team",
+      "recommended_shell": "Single",
+      "primary_primitives": [
+        {
+          "primitive": "Tree(org_chart)",
+          "prob": 0.62
+        },
+        {
+          "primitive": "Matrix(raci)",
+          "prob": 0.24
+        },
+        {
+          "primitive": "Hierarchy(box_stack)",
+          "prob": 0.14
+        }
+      ],
+      "combinator": "figure_note",
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.4
+    },
+    "schedule|*|roadmap": {
+      "primary_logic": "schedule",
+      "secondary_logic": "*",
+      "page_role": "roadmap",
+      "recommended_shell": "AxisTable",
+      "primary_primitives": [
+        {
+          "primitive": "TimelineGrid(gantt)",
+          "prob": 0.56
+        },
+        {
+          "primitive": "TimelineGrid(roadmap)",
+          "prob": 0.3
+        },
+        {
+          "primitive": "Sequence(chevron)",
+          "prob": 0.14
+        }
+      ],
+      "combinator": "overlay",
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.56
+    },
+    "derivation|*|proposal": {
+      "primary_logic": "derivation",
+      "secondary_logic": "*",
+      "page_role": "proposal",
+      "recommended_shell": "Split",
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(eval_mark)",
+          "prob": 0.42
+        },
+        {
+          "primitive": "Chart(bar)",
+          "prob": 0.3
+        },
+        {
+          "primitive": "Card(recommendation)",
+          "prob": 0.28
+        }
+      ],
+      "combinator": "figure_conclusion",
+      "conclusion_placement": "right_recommendation_card",
+      "cross_slide_rate": 0.5
+    },
+    "response|*|solution": {
+      "primary_logic": "response",
+      "secondary_logic": "*",
+      "page_role": "solution",
+      "recommended_shell": "Split",
+      "primary_primitives": [
+        {
+          "primitive": "Matrix(text_table)",
+          "prob": 0.44
+        },
+        {
+          "primitive": "Card(recommendation)",
+          "prob": 0.34
+        },
+        {
+          "primitive": "Hierarchy(box_stack)",
+          "prob": 0.22
+        }
+      ],
+      "combinator": "issue_solution",
+      "conclusion_placement": "right_recommendation_card",
+      "cross_slide_rate": 0.55
+    },
+    "layers|*|architecture": {
+      "primary_logic": "layers",
+      "secondary_logic": "*",
+      "page_role": "architecture",
+      "recommended_shell": "Single",
+      "primary_primitives": [
+        {
+          "primitive": "Hierarchy(pyramid)",
+          "prob": 0.4
+        },
+        {
+          "primitive": "Hierarchy(iceberg)",
+          "prob": 0.34
+        },
+        {
+          "primitive": "Hierarchy(box_stack)",
+          "prob": 0.26
+        }
+      ],
+      "combinator": "table_embedded",
+      "conclusion_placement": "top_lead",
+      "cross_slide_rate": 0.48
+    }
+  },
+  "failure_patterns": [
+    "L3_PARALLEL_CHEVRON",
+    "L3_ORDER_WITHOUT_FLOW",
+    "L3_DERIVATION_FLAT_SPLIT",
+    "L3_SYMMETRIC_CONTRAST",
+    "L3_NO_EMPHASIS_ON_FOCUS",
+    "L3_UNDIRECTED_CYCLE",
+    "L3_REVERSE_FLOW",
+    "L3_COLOR_ROLE_COLLISION",
+    "L3_OVERLAY_OCCLUSION",
+    "L3_TOO_MANY_MAJOR_FIGS",
+    "L3_COMPLEX_WITHOUT_CALLOUT",
+    "L3_RING_ORG_CHART",
+    "L3_UNIFIED_CHART_SCALE",
+    "L3_FONT_TOO_LARGE",
+    "L3_TITLE_OVERFLOW",
+    "L3_LEAD_OVERFLOW",
+    "L3_SPARSE_UNDERFILL",
+    "L3_BROKEN_OVERLAY_REF",
+    "L3_EMPTY_NESTED_SLOT"
+  ]
+}

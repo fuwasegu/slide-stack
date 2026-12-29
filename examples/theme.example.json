@@ -1,0 +1,29 @@
+{
+  "name": "client-emerald-slate",
+  "description": "案件別セマンティック・カラー差し替え例（layer3_schema.resolve_theme 用）",
+  "palette": {
+    "bg": "#FFFFFF",
+    "surface": "#F8FAFC",
+    "surface_alt": "#F1F5F9",
+    "ink": "#0F172A",
+    "muted": "#475569",
+    "border": "#CBD5E1",
+    "border_strong": "#64748B",
+    "primary": "#0F3D5E",
+    "primary_soft": "#EEF6FB",
+    "recommendation": "#047857",
+    "recommendation_soft": "#ECFDF5",
+    "scope": "#5B21B6",
+    "scope_soft": "#F5F3FF",
+    "risk": "#BE123C",
+    "risk_soft": "#FFF1F2",
+    "warn": "#B45309",
+    "warn_soft": "#FFFBEB",
+    "dim_ink": "#94A3B8",
+    "dim_fill": "#F1F5F9",
+    "chart_series_1": "#0F3D5E",
+    "chart_series_2": "#047857",
+    "chart_series_3": "#D97706",
+    "chart_series_4": "#5B21B6"
+  }
+}

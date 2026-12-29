@@ -1,0 +1,231 @@
+# CORE.md — `slide-stack` 数理モデル・アルゴリズム・制約仕様
+
+本ドキュメントは、`slide-stack` の 3 層 MCP サーバー（`mcp/slide_logic_mcp.py` および `mcp/slide_logic/`）を構成する数理モデル、キャリブレーション手法、形式論証理論、空間制約ソルバー、および描画不変条件の技術仕様書である。
+
+---
+
+## 目次
+
+1. [設計哲学：Neuro-Symbolic Hybrid と 3 層独立 Lazy Load](#1-設計哲学neuro-symbolic-hybrid-と-3-層独立-lazy-load)
+2. [1階（横の整合性）：埋め込み幾何学とモデル非依存座標系](#2-1階横の整合性埋め込み幾何学とモデル非依存座標系)
+3. [2階（縦の論証構造）：QBAF / DF-QuAD と反事実欠損逆算](#3-2階縦の論証構造qbaf--df-quad-と反事実欠損逆算)
+4. [関係センサー設計：1-Token Logit 抽出と Prior Mean-Centering](#4-関係センサー設計1-token-logit-抽出と-prior-mean-centering)
+5. [3階（視覚コンパイル）：Compositional Slide Compiler](#5-3階視覚コンパイルcompositional-slide-compiler)
+6. [参考文献（References）](#6-参考文献references)
+
+---
+
+## 1. 設計哲学：Neuro-Symbolic Hybrid と 3 層独立 Lazy Load
+
+### 1.1 LLM 単独生成の構造的リスク
+
+企画メモや箇条書きを LLM に直接渡してスライドを生成すると、以下の 2 つの系統的破綻が起きやすい。
+
+1. **強引な整合化・捏造（Coherence-at-all-costs）**：手持ち根拠の欠落や未処理の反証が存在しても、ある材料だけで説得力のあるスライドを組み立ててしまい、「何をどれだけ補うべきか」の逆算が行われない。
+2. **概念階層の崩壊（Granularity & Containment Collapse）**：抽象度の異なる項目や包含関係にある項目が、計量的な不変条件なしで並列箇条書きとして混在する。
+
+### 1.2 責務分離アーキテクチャ
+
+`slide-stack` は **意味抽出・言い換え・対話** をエージェント LLM と人間に委ね、**計量・グラフ伝播・欠損逆算・レイアウト制約・描画** をローカルの決定論的 MCP サーバーへ分離する。
+
+```text
+[メモ / 企画ドラフト]
+        │
+        ▼  (上流スキル: 発想 → 構成設計 → 1項目1命題・事実/仮説分離 → 用語同期)
+┌──────────────────────────────────────────────────────────┐
+│ Layer 2 (縦の論証): Harrier Pillar監査 × Qwen 1-Token Logit│
+│   → DF-QuAD QBAF 伝播 → σ(C) 判定 ＆ 反事実欠損逆算 Δσ(C) │
+│   → 不成立時は「データ補完」vs「主張トーンダウン」を数値比較 │
+└──────────────────────────┬───────────────────────────────┘
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│ Layer 1 (横の整合): Harrier 0.6B 幾何空間 (OFF × ON)      │
+│   → 1 AU 抽象度段差・包含・重複・凝集クラスタリング監査    │
+│   → evaluate_rewrites でリライト案・新見出しを採点         │
+└──────────────────────────┬───────────────────────────────┘
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│ Layer 3 (視覚コンパイル / 0秒起動・MLモデル非依存)        │
+│   → レイアウト Prior × L1/L2 構造ブーストによる骨格推薦    │
+│   → 10プリミティブ + 5 Overlay AST & 17規則 Linter        │
+│   → 2-Pass Shrink-to-Fit + 4種自動修復                    │
+│   → 単一 Layout IR → SVG / HTML / 編集可能 PPTX (長方形セル)│
+└──────────────────────────────────────────────────────────┘
+```
+
+### 1.3 固定しきい値ゼロ（Anchor-Calibrated Normalization）
+
+生スコア（コサイン類似度・LLM ロジット等）に絶対的な固定しきい値を埋め込むと、モデルやドメインの変化に弱くなる。本サーバーは全計量箇所で **非重複の内部アンカー集合** による正規化を採用する。
+
+| 対象計器 | 正規化方式 |
+|---|---|
+| 抽象度（Layer 1） | 汎用 16 対照ペアの平均ギャップを **1.00 AU** としてスケール化 |
+| 未知語・多義語（Layer 1） | 30 語の基準母集団に対する **z-score 正規化** |
+| 論証エッジ極性（Layer 2） | 4 クラス均等 20 例（5×4）アンカーによる **Prior Mean-Centering** |
+
+### 1.4 3 層独立 Lazy Load
+
+| 層 | 初回呼出時のロード対象 | 特徴 |
+|---|---|---|
+| **Layer 3（4 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動** |
+| **Layer 1（7 ツール）** | `Harrier 0.6B` のみ | Layer 2 の LLM センサーをロードしない |
+| **Layer 2（3 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B` | `--no-llm-sensor` 指定時は LLM をロードしない |
+
+---
+
+## 2. 1階（横の整合性）：埋め込み幾何学とモデル非依存座標系
+
+### 2.1 異方性除去（Mean-Centering）
+
+事前学習済みテキスト埋め込み空間は、全ベクトルが狭い円錐領域に偏在する異方性（Anisotropy）を持つ（Ethayarajh, 2019; Mu & Viswanath, 2018）。参照アンカー集合 $\mathcal{R}$ の重心 $\mu = \frac{1}{|\mathcal{R}|}\sum_{r \in \mathcal{R}} \mathbf{e}(r)$ を差し引いて再正規化することで、意味コントラストを回復する。
+
+$$\tilde{\mathbf{v}} = \frac{\mathbf{v} - \mu}{\|\mathbf{v} - \mu\|_2}, \qquad \tilde{s}(x, y) = \tilde{\mathbf{v}}_x^\top \tilde{\mathbf{v}}_y$$
+
+タスク目的に応じて、抽象度アンカー重心・16 領域アンカー重心・8 ビジネス背景重心の 3 種を使い分ける。
+
+### 2.2 線形表現仮説に基づく抽象度軸と 1 AU
+
+16 ドメインにわたる「上位抽象概念 $a_k$」と「同領域の具体タスク $c_k$」の対照アンカーペア $\mathcal{A} = \{(a_k, c_k)\}_{k=1}^{16}$ から、差分 $\mathbf{\Delta}_k = \mathbf{e}(c_k) - \mathbf{e}(a_k)$ の平均方向ベクトル $\mathbf{u}_{\text{abs}}$ と単位スケール **1 AU（Anchor Unit）** を定義する。
+
+$$\mathbf{u}_{\text{abs}} = \frac{\sum_{k=1}^{16} \mathbf{\Delta}_k}{\left\|\sum_{k=1}^{16} \mathbf{\Delta}_k\right\|_2}, \qquad U_{\text{AU}} = \frac{1}{16}\sum_{k=1}^{16} \mathbf{\Delta}_k^\top \mathbf{u}_{\text{abs}}$$
+
+親テーマ $p$ に対する子要素 $x_i$ の相対抽象度深度は次式で与えられる（負寄り＝抽象的、正寄り＝具体的）。
+
+$$\text{depth}_{\text{AU}}(x_i \mid p) = \frac{(\mathbf{e}(x_i) - \mathbf{e}(p))^\top \mathbf{u}_{\text{abs}}}{U_{\text{AU}}}$$
+
+軸の汎化性は Leave-One-Out 交差検証（LOO-CV）で起動時に自動計測する。兄弟要素群に対しては中央値乖離 $\Delta_{\text{med}}(x_i)$ と全体幅 $\text{spread}_{\text{AU}}$ を算出し、段差（`DEPTH_TOO_CONCRETE` / `DEPTH_TOO_ABSTRACT`）と混在（`GRANULARITY_WIDE_SPREAD`）を診断する。
+
+### 2.3 Glossary OFF × ON ハイブリッド設計
+
+用語集（`glossary.json`）から 1 行定義を展開すると類似度の解像度は上がるが、文長・情報量の増加により抽象度軸上で具体側へシフトする副作用が生じる。そこで以下の 2 表現を併用する。
+
+- **抽象度計測（$\text{depth}_{\text{AU}}$）**：**Glossary OFF**（元ラベルそのまま）で計測し、説明文長バイアスを排除。
+- **包含・重複・クラスタリング（$\tilde{s}_{\text{ON}}$）**：**Glossary ON**（定義展開文）の中心化コサイン類似度で計測し、固有語の包含関係を鮮明化。
+
+近接ペアが検知された場合は、OFF 空間の抽象度差に応じて `CONTAINMENT_CONFLICT`（有向包含エラー）と `OVERLAP_CONFIRMATION`（人間確認クエスチョン）へ分岐する。
+
+### 2.4 未知語・多義語の 2 軸自己診断
+
+外部辞書なしで未知語と文脈多義語を分離するため、3 特徴量を 30 語母集団で z-score 正規化する。
+
+1. **領域アンカー平坦度（Flatness）**：16 領域アンカーとの中心化類似度における Peak Contrast（$\max - \operatorname{median}$）の符号反転。
+2. **プローブ文脈硬直度 / 可変度（Rigidity / Instability）**：4 種の汎用プローブ文フレームへ埋め込んだ際の平均ペアワイズ類似度とその補数。
+   - 未知語（社内固有語・造語）：**高 Flatness × 高 Rigidity**（文脈を変えても表現が動かない）
+   - 文脈多義語：**高 Flatness × 高 Instability**（文脈ごとに参照先が揺れ動く）
+3. **トークン分割率（Fertility）**：サブワードトークン数 / 文字数（補助指標）。
+
+### 2.5 直交補空間射影・SVD 展開・凝集型クラスタリング
+
+親方向成分を除去した直交補空間 $\mathbf{v}_i^\perp$ に対し SVD 上位 2 主成分から角度（トピック方向）を求め、半径に OFF 空間の $\Delta_{\text{med}}$ を割り当てたポアンカレ風マップを生成する（`export_visual_map`）。また $\tilde{S}_{\text{ON}}$ 上の平均連結法（UPGMA）クラスタリングとシルエット係数最大化で推奨分割数 $k^*$ を提示し、既存項目だけでは上位見出しが成立しないクラスタへ `needs_new_umbrella_heading = true` を立てる。
+
+---
+
+## 3. 2階（縦の論証構造）：QBAF / DF-QuAD と反事実欠損逆算
+
+### 3.1 Topicality ≠ Polarity
+
+主張 $C$ とデータ $d$ の話題類似度が高くても、論理的極性が「支持（$+$）」か「反証（$-$）」かは埋め込み類似度だけでは分離できない。そのため、2 階では有向双極エッジと再反論（攻撃への攻撃）を扱う形式論証モデルを採用する。
+
+### 3.2 定量的双極論証（QBAF）と DF-QuAD 意味論
+
+スライド 1 枚の論証構造を有向非巡回グラフ（DAG）$\mathcal{G} = (V, E^+, E^-, \tau, w)$ としてモデル化する（Baroni et al., 2015; Rago et al., 2016）。基礎強度 $\tau$ は主張事前値 `0.50`、定量根拠（`quantitative`）`0.85`、定性事実（`qualitative`）`0.65`、未検証仮説（`hypothesis`）`0.30`、仮想欠損ノード（Ghost Attack）`0.70` とする。
+
+各ノードの支持集約 $S(v)$ と攻撃集約 $A(v)$ は Noisy-OR 型乗算飽和で算出する。
+
+$$S(v) = 1 - \prod_{u \in \text{Sup}(v)} \bigl(1 - w(u \to v)\,\sigma(u)\bigr), \qquad A(v) = 1 - \prod_{u \in \text{Att}(v)} \bigl(1 - w(u \to v)\,\sigma(u)\bigr)$$
+
+最終論証強度 $\sigma(v)$ は DF-QuAD の連続更新式で計算する。
+
+$$\sigma_{\text{raw}}(v) = \begin{cases} \tau(v) + \bigl(1 - \tau(v)\bigr)\bigl(S(v) - A(v)\bigr) & \text{if } S(v) \ge A(v) \\ \tau(v) - \tau(v)\bigl(A(v) - S(v)\bigr) & \text{if } S(v) < A(v) \end{cases}$$
+
+### 3.3 認識論的確信度上限（Epistemic Grounding Ceiling）
+
+未検証の仮説（$\tau = 0.30$）のみを多数並列に積んでも乗算飽和で合格閾値 `0.70` を突破するのを防ぐため、$S(C) \ge A(C)$ かつ実データ支持集合 $\text{Sup}_{\text{real}}(C) \neq \emptyset$ のときに上限制約を課す。
+
+$$\sigma_{\text{ceil}}(C) = \tau(C) + \bigl(1 - \tau(C)\bigr)\max_{u \in \text{Sup}_{\text{real}}(C)} \tau(u), \qquad \sigma(C) = \min\bigl(\sigma_{\text{raw}}(C),\, \sigma_{\text{ceil}}(C)\bigr)$$
+
+支持根拠がすべて仮説のみの場合、$\sigma(C) \le 0.50 + 0.50 \times 0.30 = 0.65 < 0.70$ で厳格に頭打ちとなる。
+
+### 3.4 Walton スキーム・排他 Pillar 監査・Ghost Attack
+
+意思決定・導入提案型（`scheme = "decision_proposal"`）では Walton（1996）の実践的推論スキームに基づき、4 論点スロット（必須 3 柱：`problem_urgency`, `solution_efficacy`, `feasibility_cost`／任意：`risk_mitigation`）を定義する。
+
+各データのスロット割り当ては、LLM センサーとは独立した `Harrier 0.6B` による重心コントラスト強調プロトタイプ $\hat{\mathbf{p}}_k = \text{norm}(\tilde{\mathbf{p}}_k - 0.5\,\bar{\mathbf{p}})$ で判定する。必須柱に有効根拠（`support`、`rebuttal`、または反撃済み `attack`）が 0 件の場合、仮想攻撃ノード `GHOST_<pillar>`（$\tau=0.70, w=0.35$）を注入する。論理飛躍（`leap`）は必須柱を充足できない。
+
+### 3.5 Toulmin モデル × 反事実感度 $\Delta\sigma(C)$
+
+Toulmin（1958）の構造に対応づけて 4 種の欠損（`UNDEFEATED_ATTACK`, `MISSING_PILLAR`, `MISSING_WARRANT`, `WEAK_EVIDENCE`）を抽出し、標準介入 $\text{do}(\text{fix}_j)$ 時の回復幅 $\Delta\sigma(C \mid \text{fix}_j) = \sigma_{\text{do}(\text{fix}_j)}(C) - \sigma(C)$ の降順で優先順位付けする。
+
+不成立（`FAIL`）時は `evaluate_argument_edits` により **ルート A（材料補完）** と **ルート B（主張のトーンダウン：例「一斉導入 → 検証 PoC」）** を同一エンジン上で数値比較する。
+
+---
+
+## 4. 関係センサー設計：1-Token Logit 抽出と Prior Mean-Centering
+
+### 4.1 Zero-Generation 1-Token Logit 抽出
+
+自己回帰生成を一切行わず、Non-Thinking 形式の 4 択プロンプトを 1 回 `forward()` に通し、最終トークン位置の対象語彙ロジット $\mathbf{z} = [z_{\text{A}}, z_{\text{B}}, z_{\text{C}}, z_{\text{D}}]^\top$（支持 / 反証 / 飛躍 / 無関係）および反撃判定の $m = z_{\text{Y}} - z_{\text{N}}$ を直接抽出する。これにより完全決定論的・高速・連続重み直結の判定を実現する。
+
+### 4.2 Prior Mean-Centering
+
+LLM の選択肢ラベル選好バイアス（Zhao et al., 2021）を除去するため、起動時に 4 クラス均等 20 例（5×4）の汎用アンカーを評価し、平均中心化残差 $\mathbf{b}_{\text{prior}}$ を差し引いた校正確率を算出する。
+
+$$\mathbf{z}_i^{\text{cent}} = \mathbf{z}_i - \frac{1}{4}\sum_{k=1}^{4} z_{i,k}, \qquad \mathbf{p}_{\text{cal}}(C, d) = \operatorname{softmax}\!\Big(\mathbf{z}^{\text{cent}}(C, d) - \mathbf{b}_{\text{prior}}\Big)$$
+
+### 4.3 処理順序の不変条件とハイブリッド監査ヒント
+
+反撃ノードは主張よりも攻撃ノードに近接するため、必ず **Stage 1（Attack 確定）→ Stage 2（Rebuttal 先行探索）→ Stage 3（Support / Leap / Noise 確定）** の順序で処理する。
+
+さらに小型センサーの文脈依存境界を補うため、PoC 主張上の反証に対する `AUDIT_POC_SCOPE` と、一般調査・統計引用に対する `AUDIT_GENERAL_STAT_WARRANT` を `audit_hints` として返す。`--no-llm-sensor` 軽量モードでは役割判定をエージェント側（`role_override`）へ委ね、MCP 側は独立 Pillar 監査＋DF-QuAD 厳密計算に徹する。
+
+---
+
+## 5. 3階（視覚コンパイル）：Compositional Slide Compiler
+
+3 階エンジン（`mcp/slide_logic/layer3_*.py`）は ML モデルに一切依存しない純粋決定論的コンパイラである。
+
+### 5.1 エントロピー階層化レイアウト Prior と決定論的ブースト
+
+`mcp/slide_logic/data/layout_priors.json` は 19 種の論理 ID ごとに正規化済みの骨格分布（`Split`, `Single`, `RepeatAxis`, `AxisTable`, `FramedBand`, `NonGrid`）、シャノンエントロピー $H = -\sum_k p_k \log_2 p_k$ による 3 階層（`direct` / `context_2_3` / `composite`）、推奨プリミティブ上位 3 件、結合子、結論配置、頁またぎ率を保持する。
+
+`suggest_slide_topology` は Prior に次の決定論的ブーストを組み合わせる。
+
+1. **2 階に `attack`＋`rebuttal`（または `contrast` / `derivation`）** → 左 `Matrix(eval_mark)` ＋ 導出三角 ＋ 右 `Card(recommendation)` ＋ `focus_frame` を第 1 候補にブースト。
+2. **1 階に 3 段以上の AU ラダー（`spread_off_au >= 0.45`）** → `Hierarchy` ＋ 下段入れ子 `Matrix` を第 1 候補にブースト。
+3. **`primary_logic == "sequence"`** → `Sequence(chevron)` 各スロット内に縦 `Split(vertical)`（上：要点・図解 / 下：タスク・成果物帯）を配置。
+4. **未解消欠損の誠実な保持**：2 階が `verdict == "FAIL"` の場合、架空値を捏造せず `emphasis: "risk"` と `[TBD: ...]` を自動挿入する。
+
+### 5.2 全 10 プリミティブ ＋ 5 Overlay とタイポグラフィ不変条件
+
+- **10 プリミティブ**：`Split`, `Sequence`, `Hierarchy`, `Matrix`, `Cycle`, `Card`（`sections[]`・`footer_bar` 対応）, `TimelineGrid`, `Tree`, `Chart`（`bar` / `stacked_bar` / `line` / `scatter_2x2`）, `AssetSlot`
+- **5 Overlay**：`focus_frame`, `return_arrow`, `side_arrow`, `callout`, `index_badge`
+- **キャンバス・フォント不変条件**：
+  - `1280 × 720 px`（PowerPoint `13.3333 × 7.5 in`, `1px = 0.75pt`, `PX_TO_IN = 1/96`）
+  - タイトル **1 行厳守**（`20px Bold`）、リード文 **2 行厳守**（`13px SemiBold`）
+  - ボディ領域（`top > 1.15 in`）の全テキストは **`8.8〜12.0 px`（`6.6〜9.0 pt`）厳守**
+  - 色はセマンティック・トークン経由で解決し、`theme` / `theme_path` により差し替え可能。
+
+### 5.3 長方形セル・タイル型マトリクス（`add_table` 使用禁止）
+
+PowerPoint 標準テーブル（`slide.shapes.add_table()`）は一切使用しない。`Matrix`・`TimelineGrid` の全見出し・データセル・結合セル（`colspan`/`rowspan`）・ガントバーは、ガター（列間 `4px`・行間 `4px`・見出し下 `6px`）を持つ **個別の長方形シェイプ** として単一 Layout IR から SVG / PPTX 双方へ同期描画し、`audit_pptx()` で **`table_count == 0`** を機械検証する。セル内入れ子（`table_embedded`）はセル背景矩形の内側（padding `5px`）へ子 AST を再帰配置する。
+
+### 5.4 Shrink-to-Fit 2-Pass 空間ソルバー・17 規則 Linter・4 種自動修復
+
+- **Pass 1（ボトムアップ計測）**：禁則処理（`）)。」、.,%％`）付きの日本語行折り返し、ピラミッド台形の有効幅、`Matrix` セル内子 AST の再帰寸法計測。
+- **Pass 2（トップダウン配分 & Shrink-to-Fit 行高キャップ）**：
+  `Matrix` の余剰高さを無制限に引き伸ばさず、各行高を次式でキャップする（既定 $h_{\max} = 68\text{px}$、入れ子 AST を持つ行は子高さ基準を許容）。
+  $$h_i = \min\!\Big(h_i^{\text{req}} + \Delta,\; \max(1.45\,h_i^{\text{req}},\, 34\text{px}),\; h_{\max}\Big)$$
+- **Linter 規則（17+ 規則）**：意味-視覚整合（`L3_TITLE_OVERFLOW`, `L3_LEAD_OVERFLOW`, `L3_PARALLEL_CHEVRON`, `L3_ORDER_WITHOUT_FLOW`, `L3_DERIVATION_FLAT_SPLIT`, `L3_SYMMETRIC_CONTRAST`, `L3_NO_EMPHASIS_ON_FOCUS`, `L3_UNDIRECTED_CYCLE`, `L3_REVERSE_FLOW`, `L3_COLOR_ROLE_COLLISION`, `L3_TOO_MANY_MAJOR_FIGS`, `L3_FONT_TOO_LARGE`, `L3_RING_ORG_CHART`, `L3_EXCESSIVE_NESTING`）、密度・構造（`L3_SPARSE_UNDERFILL`［占有率 `< 0.35`］, `L3_UNIFIED_CHART_SCALE`, `L3_COMPLEX_WITHOUT_CALLOUT`, `L3_BROKEN_OVERLAY_REF`, `L3_EMPTY_NESTED_SLOT`, `L3_OVERLAY_OCCLUSION`［交差率 `> 12%`］）。
+- **4 種自動修復（`evaluate_layout_edits`）**：`rebalance_ratios` / `cross_slide_zoom_extract` / `cross_slide_focus_step` / `cross_slide_carry_over`。
+
+---
+
+## 6. 参考文献（References）
+
+1. **Rago, A., Toni, F., Aurisicchio, M., & Baroni, P. (2016).** *Discontinuity-Free Decision Support with Quantitative Argumentation Debates.* KR 2016, pp. 63–73.
+2. **Baroni, P., Romano, M., Toni, F., Aurisicchio, M., & Bertanza, G. (2015).** *Automatic Evaluation of Design Alternatives with Quantitative Argumentation.* Argument & Computation, 6(1), 24–49.
+3. **Toulmin, S. E. (1958).** *The Uses of Argument.* Cambridge University Press.
+4. **Walton, D. (1996).** *Argumentation Schemes for Presumptive Reasoning.* Lawrence Erlbaum Associates.
+5. **Ethayarajh, K. (2019).** *How Contextual are Contextualized Word Representations? Comparing the Geometry of BERT, ELMo, and GPT-2 Embeddings.* EMNLP-IJCNLP 2019, pp. 55–65.
+6. **Mu, J., & Viswanath, P. (2018).** *All-but-the-Top: Simple and Effective Postprocessing for Word Representations.* ICLR 2018.
+7. **Zhao, Z., Wallace, E., Feng, S., Klein, D., & Singh, S. (2021).** *Calibrate Before Use: Improving Few-Shot Performance of Language Models.* ICML 2021.
