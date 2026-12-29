@@ -69,7 +69,7 @@ description: >-
 2. 全親ノードが `PASS`（またはユーザー合意済みの `WARN`）になったら、変更前後のメトリクス（`spread_off_au` や警告数の変化）を簡潔に添えてユーザーへ提案する。
 3. `./slide-work/03_briefs/slide_XX.json` が存在する場合は、最新の `lint_slide` 結果を `l1_result` フィールドへ保存する（3 階の `suggest_slide_topology` が AU ラダー自動ブーストに利用する）。
 4. ユーザーが視覚的な確認を望む場合、または項目数が多く構造変化が大きい場合は、`export_visual_map` で HTML を書き出してパスを案内する。
-5. レイアウト設計・SVG/PPTX コンパイルへ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。
+5. Blueprint AST / Layout IR 設計へ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。
 
 ## 補助ツール（大域・情報寄与・MECE・比較表）
 

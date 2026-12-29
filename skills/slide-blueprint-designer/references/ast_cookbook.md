@@ -4,7 +4,7 @@
 
 ## 1. 比較評価＋推奨結論（`eval_mark` Matrix × 導出三角 × 高密度 Card）
 
-2 階で `attack` + `rebuttal` がある場合の第 1 候補。`Matrix` は標準テーブルを使わず、ガター（列間 4px・行間 4px・見出し下 6px）付きの個別長方形タイルとして描画される。
+2 階で `attack` + `rebuttal` がある場合の第 1 候補。`Matrix` は標準テーブルを使わず、ガター（列間 4px・行間 4px・見出し下 6px）付きの個別長方形タイル領域として座標確定される。
 
 ```json
 {
@@ -121,8 +121,8 @@
 
 ## 4. 新規 3 プリミティブ（`TimelineGrid`, `Tree`, `AssetSlot`）
 
-- **`TimelineGrid`**: `periods: ["M1", ...]`, `lanes: [{label, bars:[{start_col, end_col, text, emphasis}], milestones:[{col, label}]}]`（すべて長方形タイル描画）
-- **`Tree`**: `orientation: "top_down" | "left_right"`, `root: {id, label, sublabel, emphasis, children:[...]}`（直交コネクタ線描画）
+- **`TimelineGrid`**: `periods: ["M1", ...]`, `lanes: [{label, bars:[{start_col, end_col, text, emphasis}], milestones:[{col, label}]}]`（すべて長方形タイル領域として配置）
+- **`Tree`**: `orientation: "top_down" | "left_right"`, `root: {id, label, sublabel, emphasis, children:[...]}`（直交コネクタ線配置）
 - **`AssetSlot`**: `asset_kind: "mockup" | "photo" | "doc_sample"`, `aspect_ratio: "16:9"`, `caption`, `image_path?`
 
 ## 5. Overlay 5 種

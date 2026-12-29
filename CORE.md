@@ -1,6 +1,6 @@
 # CORE.md — `slide-stack` 数理モデル・アルゴリズム・制約仕様
 
-本ドキュメントは、`slide-stack` の 3 層 MCP サーバー（`mcp/slide_logic_mcp.py` および `mcp/slide_logic/`）を構成する数理モデル、キャリブレーション手法、形式論証理論、空間制約ソルバー、および描画不変条件の技術仕様書である。
+本ドキュメントは、`slide-stack` の 3 層 MCP サーバー（`mcp/slide_logic_mcp.py` および `mcp/slide_logic/`）を構成する数理モデル、キャリブレーション手法、形式論証理論、および空間制約ソルバー（Blueprint AST / Layout IR）の技術仕様書である。
 
 ---
 
@@ -10,7 +10,7 @@
 2. [1階（横の整合性）：埋め込み幾何学とモデル非依存座標系](#2-1階横の整合性埋め込み幾何学とモデル非依存座標系)
 3. [2階（縦の論証構造）：QBAF / DF-QuAD と反事実欠損逆算](#3-2階縦の論証構造qbaf--df-quad-と反事実欠損逆算)
 4. [関係センサー設計：1-Token Logit 抽出と Prior Mean-Centering](#4-関係センサー設計1-token-logit-抽出と-prior-mean-centering)
-5. [3階（視覚コンパイル）：Compositional Slide Compiler](#5-3階視覚コンパイルcompositional-slide-compiler)
+5. [3階（Blueprint AST ＆ 空間制約ソルバー）：Layout IR & Deck Optimization](#5-3階blueprint-ast--空間制約ソルバーlayout-ir--deck-optimization)
 6. [参考文献（References）](#6-参考文献references)
 
 ---
@@ -26,7 +26,7 @@
 
 ### 1.2 責務分離アーキテクチャ
 
-`slide-stack` は **意味抽出・言い換え・対話** をエージェント LLM と人間に委ね、**計量・グラフ伝播・欠損逆算・レイアウト制約・描画** をローカルの決定論的 MCP サーバーへ分離する。
+`slide-stack` は **意味抽出・言い換え・対話・最終描画** をエージェント LLM と人間に委ね、**計量・グラフ伝播・欠損逆算・レイアウト制約・空間設計（Blueprint AST / Layout IR）** をローカルの決定論的 MCP サーバーへ分離する。
 
 ```text
 [メモ / 企画ドラフト]
@@ -45,11 +45,12 @@
 └──────────────────────────┬───────────────────────────────┘
                            ▼
 ┌──────────────────────────────────────────────────────────┐
-│ Layer 3 (視覚コンパイル / 0秒起動・MLモデル非依存)        │
+│ Layer 3 (Blueprint AST & Layout IR / 0秒起動・ML非依存)   │
 │   → レイアウト Prior × L1/L2 構造ブーストによる骨格推薦    │
 │   → 10プリミティブ + 5 Overlay AST & 17規則 Linter        │
 │   → 2-Pass Shrink-to-Fit + 4種自動修復                    │
-│   → 単一 Layout IR → SVG / HTML / 編集可能 PPTX (長方形セル)│
+│   → 検証済み Blueprint AST & 確定座標 Layout IR            │
+│      （最終描画はホストエージェントへ委譲）                │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -205,7 +206,7 @@ $$\mathbf{z}_i^{\text{cent}} = \mathbf{z}_i - \frac{1}{4}\sum_{k=1}^{4} z_{i,k},
 
 ---
 
-## 5. 3階（視覚コンパイル）：Compositional Slide Compiler
+## 5. 3階（Blueprint AST ＆ 空間制約ソルバー）：Layout IR & Deck Optimization
 
 3 階エンジン（`mcp/slide_logic/layer3_*.py`）は ML モデルに一切依存しない純粋決定論的コンパイラである。
 

@@ -15,7 +15,7 @@ LLM に企画メモをそのまま渡してスライドを生成すると、次�
 1. **強引な整合化・捏造**：手持ちの根拠が不十分だったり強い反証（予算超過・審査未了など）があっても、ある材料だけで説得力のあるスライドを組み上げてしまう。
 2. **概念階層の混在**：抽象度の異なる項目（上位方針と個別作業）や包含関係にある項目を平然と並列箇条書きにしてしまう。
 
-`slide-stack` は **「意味抽出・リライト・対話」をエージェントと人間** に委ね、**「計量・グラフ伝播・欠損逆算・レイアウト制約・描画コンパイル」を決定論的 MCP サーバー** へ分離する Neuro-Symbolic Hybrid 構成でこの問題を解消します。
+`slide-stack` は **「意味抽出・リライト・対話・最終描画」をエージェントと人間** に委ね、**「計量・グラフ伝播・欠損逆算・レイアウト制約・空間設計（Blueprint AST / Layout IR）」を決定論的 MCP サーバー** へ分離する Neuro-Symbolic Hybrid 構成でこの問題を解消します。
 
 ---
 
@@ -144,8 +144,8 @@ cd slide-stack
 
 GitHub Actions（[.github/workflows/ci.yml](.github/workflows/ci.yml)）で push / PR のたびに以下を自動検証しています。
 
-- **Python テスト ＆ カバレッジ**（Python 3.11 / 3.12）：`pytest` 83 件（単体・回帰・**8 業種 E2E シナリオテスト `tests/test_scenarios_e2e.py`**）を実行し、カバレッジ **97%**（CI ゲート：90% 以上）。`coverage.xml` を Artifact 保存し、Summary に表を出力。
-- **AST ミューテーションテスト**：[scripts/mutation_test.py](scripts/mutation_test.py) が全 13 コアモジュールをシャドウディレクトリ上で変異させ（カナリア検証付き）、テストスイートの欠陥検出力を継続計測。
+- **Python テスト ＆ カバレッジ**（Python 3.11 / 3.12）：`pytest` 83 件（単体・回帰・**8 業種 E2E シナリオテスト `tests/test_scenarios_e2e.py`**）を実行し、カバレッジ **96%**（CI ゲート：90% 以上）。`coverage.xml` を Artifact 保存し、Summary に表を出力。
+- **AST ミューテーションテスト**：[scripts/mutation_test.py](scripts/mutation_test.py) が全 11 コアモジュールをシャドウディレクトリ上で変異させ（カナリア検証付き）、テストスイートの欠陥検出力を継続計測。
 - **インストーラー検証**：`install.sh` により全 8 スキルが正しく配置されることを検証。
 - **Lean 4 形式証明**：`cd formal && lake build` で全定理の型検査と `sorry` / カスタム `axiom` / `admit` ゼロを検証。
 
@@ -193,13 +193,13 @@ cd formal && lake build
 サンプル入力は `examples/` 配下に同梱しています（`memo_argument_crm.md`, `memo_linter_inhouse.md`, `glossary.example.json`, `theme.example.json`）。
 
 - **一気通貫（全 8 スキル）**
-  > 「`examples/memo_argument_crm.md` から提案スライドの SVG / PPTX まで作って。論証の穴と粒度をチェックしたうえで、未解消リスクがあれば正直に `[TBD]` で残して」
+  > 「`examples/memo_argument_crm.md` から論証と粒度を検証したスライド設計図（AST / Layout IR）を作って。未解消リスクがあれば正直に `[TBD]` で残し、最後に PowerPoint へ仕上げて」
 - **2 階のみ（論証・欠損逆算）**
   > 「この提案メモの主張が今の材料で通るか判定して。足りないデータと改善シナリオ（補完 vs トーンダウン）を数値で比較して」
 - **1 階のみ（粒度・包含・重複）**
   > 「`examples/memo_linter_inhouse.md` の箇条書きの粒度を lint して、必要なら 2 階層に整理して」
-- **3 階のみ（レイアウト AST・コンパイル）**
-  > 「この整理済みブリーフを高密度な比較マトリクス＋推奨カードに組んで、`allow_fail=False` で PPTX とプレビュー HTML を出力して」
+- **3 階のみ（Blueprint AST・Layout IR 検証）**
+  > 「この整理済みブリーフを高密度な比較マトリクス＋推奨カードの AST に組んで、`lint_slide_layout` で PASS する Layout IR を確定して」
 
 ---
 

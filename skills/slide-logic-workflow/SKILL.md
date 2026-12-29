@@ -51,7 +51,7 @@ description: >-
 1. 各スライド・階層の並列要素に対して `lint_slide`（または `lint_outline`）を実行。
 2. 段差・包含・重複があれば `evaluate_rewrites` で実測採点して解消し、`l1_result` へ保存。数値・単位・算術の頁横断整合性は `audit_deck_numbers`（0 秒起動）で確認する。
 
-### Phase 4：3階 再帰的レイアウト設計 ＆ コンパイル（`slide-blueprint-designer`）
+### Phase 4：3階 Blueprint AST ＆ Layout IR 設計（`slide-blueprint-designer`）
 1. `suggest_slide_topology`（0秒起動）でレイアウト Prior × `l2_result` × `l1_result` から骨格候補を取得（未解消欠損は `[TBD: ...]` を誠実に保持）。
 2. 高密度入れ子 AST を構築し、`lint_slide_layout` で 17 規則と `L3_SPARSE_UNDERFILL`（占有率 ≥ 35%〜40% 目安）を検証。
 3. 必要に応じ `evaluate_layout_edits(include_auto_repairs=True)` で 4 種自動修復を評価。

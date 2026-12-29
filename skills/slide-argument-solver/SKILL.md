@@ -79,4 +79,4 @@ description: >-
    - 中心化双極伝播（`Δ = 2σ - 1`）：棄却された前提スライドが下流を押し上げることを防ぎ、大域的反事実ボトルネック（`global_delta_sigma`）順に補強すべきスライドを特定する。
    - `check_edge_semantics=True` を指定すると、2 点アフィン較正済み距離（`edge_dist_2pt`）で無関係スライド間の誤配線も検出できる（Layer 1 埋め込みのみロード）。
    - `solve_deck_argument` が `FAIL` だった場合は、**`find_minimal_argument_fix`**（0 秒起動・厳密 Branch-and-Bound）を呼び出し、最小コスト・最小手数で `PASS` へ反転させる修正集合（`OPTIMAL`）を算出する。構造矛盾なら `STRUCTURALLY_BLOCKED`、全修正しても到達不能／予算不足なら `UNFIXABLE` を厳密に返すため、架空データを捏造せず主張キャリブレーションへ切り替えられる。
-6. 論証が固まったスライドの箇条書き粒度をさらに整える場合は **`slide-logic-linter`** へ、最終的なレイアウト AST・SVG/PPTX コンパイルへ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。
+6. 論証が固まったスライドの箇条書き粒度をさらに整える場合は **`slide-logic-linter`** へ、最終的な Blueprint AST・Layout IR 設計へ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。
