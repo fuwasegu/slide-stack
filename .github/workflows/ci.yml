@@ -50,14 +50,15 @@ jobs:
           name: coverage-xml
           path: coverage.xml
 
-      - name: Verify install.sh (8 skills)
+      - name: Verify install.sh (1 unified skill)
         if: matrix.python-version == '3.11'
         run: |
           bash -n install.sh
           ./install.sh --target /tmp/test_slide_stack --copy >/dev/null
           COUNT="$(ls -1 /tmp/test_slide_stack | wc -l | tr -d ' ')"
           echo "Installed skills: $COUNT"
-          test "$COUNT" -eq 8
+          test "$COUNT" -eq 1
+          test -f /tmp/test_slide_stack/slide-stack/SKILL.md
           rm -rf /tmp/test_slide_stack
 
   lean-proofs:

@@ -11,7 +11,7 @@
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v0.7.0: 3-Layer Architecture — All 24 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.8.0: 3-Layer Architecture — All 24 Tools)
 
 1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー）・
 3階（再帰的 Blueprint AST / Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
@@ -905,7 +905,7 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.7.0 (3-Layer, 24 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.8.0 (3-Layer, 24 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -946,7 +946,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.7.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.8.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 

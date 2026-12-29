@@ -67,6 +67,32 @@ for skill_path in "${REPO_DIR}"/skills/*; do
   echo "  [OK] ${skill_name} -> ${dest}"
 done
 
+# Warn (without deleting) if legacy pre-v0.8.0 split skills are still installed
+LEGACY_SKILLS=(
+  slide-ideation
+  slide-outline-architect
+  slide-evidence-framer
+  slide-argument-solver
+  slide-gap-research
+  slide-logic-linter
+  slide-blueprint-designer
+  slide-logic-workflow
+)
+FOUND_LEGACY=()
+for leg in "${LEGACY_SKILLS[@]}"; do
+  if [[ -e "${TARGET_DIR}/${leg}" || -L "${TARGET_DIR}/${leg}" ]]; then
+    FOUND_LEGACY+=("${leg}")
+  fi
+done
+if [[ "${#FOUND_LEGACY[@]}" -gt 0 ]]; then
+  echo ""
+  echo "[NOTE] Legacy split skills detected in ${TARGET_DIR}:"
+  for leg in "${FOUND_LEGACY[@]}"; do
+    echo "  - ${leg}"
+  done
+  echo "  Remove them to avoid trigger collisions with the unified 'slide-stack' skill."
+fi
+
 MCP_SCRIPT="${REPO_DIR}/mcp/slide_logic_mcp.py"
 echo ""
 echo "==> Next step: Add the following block to your .mcp.json and restart your CLI:"
@@ -108,6 +134,6 @@ else
 EOF
 fi
 echo ""
-echo "==> Optional offline self-test (all 14 tools + 3-layer lazy load, no model download):"
+echo "==> Optional offline self-test (all 24 tools + 3-layer lazy load, no model download):"
 echo "    uv run \"${MCP_SCRIPT}\" --self-test --demo"
 echo "    uv run \"${MCP_SCRIPT}\" --self-test --demo --no-llm-sensor"
