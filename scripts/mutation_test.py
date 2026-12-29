@@ -1,4 +1,4 @@
-"""Pure-stdlib shadow AST mutation tester for all 11 `mcp/slide_logic/` modules.
+"""Pure-stdlib shadow AST mutation tester for all 13 `mcp/slide_logic/` modules.
 
 Never mutates repository files in-place. Each worker maintains its own copied `mcp/`
 shadow directory, runs pytest with `SLIDE_STACK_MCP_DIR=<shadow>` and `PYTHONPATH=<shadow>`,
@@ -43,6 +43,8 @@ MODULE_TEST_MAP: dict[str, list[str]] = {
     "layer3_priors.py": ["tests/test_unit_layer3.py", "tests/test_layer3_solver.py"],
     "layer3_deck_rhythm.py": ["tests/test_unit_layer3_deck_rhythm.py"],
     "layer3_deck_budget.py": ["tests/test_unit_layer3_deck_budget.py"],
+    "layer3_accessibility.py": ["tests/test_unit_layer3_accessibility.py"],
+    "layer3_integrity.py": ["tests/test_unit_layer3_integrity.py"],
     "layer3_solver.py": ["tests/test_unit_layer3.py", "tests/test_layer3_solver.py"],
 }
 
@@ -474,6 +476,8 @@ def main() -> None:
             "layer2_fix_search.py",
             "layer3_deck_budget.py",
             "layer3_deck_rhythm.py",
+            "layer3_accessibility.py",
+            "layer3_integrity.py",
             "layer3_schema.py",
             "layer3_linter.py",
         ]
@@ -485,7 +489,7 @@ def main() -> None:
         if c_res:
             c_avail = sum(total_available_by_mod[m] for m in core_mods if m in total_available_by_mod)
             print(
-                f"{'CORE_MATH (7 mods)':28s} {len(c_res):6d} {c_avail:6d} "
+                f"{'CORE_MATH (9 mods)':28s} {len(c_res):6d} {c_avail:6d} "
                 f"{c_kill:5d} {0:4d} {len(c_res)-c_kill:5d} {core_score:6.1f}%"
             )
         print(

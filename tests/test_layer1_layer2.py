@@ -11,7 +11,7 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_22_TOOLS = {
+EXPECTED_24_TOOLS = {
     # Layer 1 (12)
     "scan_unknown_terms",
     "get_glossary",
@@ -31,12 +31,14 @@ EXPECTED_22_TOOLS = {
     "export_argument_map",
     "solve_deck_argument",
     "find_minimal_argument_fix",
-    # Layer 3 (5 — Blueprint AST / Layout IR; rendering delegated to host agent)
+    # Layer 3 (7 — Blueprint AST / Layout IR / A11y / Integrity; rendering delegated to host agent)
     "suggest_slide_topology",
     "lint_slide_layout",
     "evaluate_layout_edits",
     "lint_deck_visual_rhythm",
     "allocate_deck_budget",
+    "audit_deck_accessibility",
+    "audit_deck_integrity",
 }
 
 
@@ -51,12 +53,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_22_tools():
+def test_mcp_exposes_exact_24_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_22_TOOLS
+    assert names == EXPECTED_24_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 

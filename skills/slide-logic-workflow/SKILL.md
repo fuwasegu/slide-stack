@@ -8,7 +8,7 @@ description: >-
 
 # Slide Logic Workflow（全 8 スキル・3 階建て統合オーケストレーター）
 
-`slide-stack` MCP サーバー（全 22 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
+`slide-stack` MCP サーバー（全 24 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
 **発想 → 構成 → 根拠整備 → 2階 論証・欠損調査 → 1階 粒度 → 3階 Blueprint AST / Layout IR 検証** を一気通貫で回し、最終描画（PPTX / Slides / HTML）はホストエージェントへ委譲する統合ガイドである。
 
 ## ルーティング表（ユーザーの現在地から最短ルートを選ぶ）
@@ -55,7 +55,7 @@ description: >-
 1. `suggest_slide_topology`（0秒起動）でレイアウト Prior × `l2_result` × `l1_result` から骨格候補を取得（未解消欠損は `[TBD: ...]` を誠実に保持）。
 2. 高密度入れ子 AST を構築し、`lint_slide_layout` で 17 規則と `L3_SPARSE_UNDERFILL`（占有率 ≥ 35%〜40% 目安）を検証。
 3. 必要に応じ `evaluate_layout_edits(include_auto_repairs=True)` で 4 種自動修復を評価。
-4. 全頁の AST が揃ったら `lint_deck_visual_rhythm`（0 秒起動）でデッキ全体の骨格単調さ・強調色過剰を監査し、必要なら `monotony_breaker` 候補で中央頁を置換する。
+4. 全頁の AST が揃ったら `lint_deck_visual_rhythm`（0 秒起動）でデッキ全体の骨格単調さ・強調色過剰を監査し、必要なら `monotony_breaker` 候補で中央頁を置換する。テーマ変更時は `audit_deck_accessibility`（0 秒起動）で WCAG 2.1・P/D/T 型色覚多様性を検査し、提出直前に `audit_deck_integrity`（0 秒起動）で未解決プレースホルダ・参照切れ・孤立 Appendix・出典欠落・用語未登録を一括ゲートする。
 5. `./slide-work/04_ast/slide_XX.diagram.json` に保存した検証済み AST / `layout_ir` をホストエージェント（例：Claude Code）へ渡し、社内テンプレート／ネイティブ PPTX／Google Slides 等で描画する。
 
 ### Phase 5：最終メトリクス報告

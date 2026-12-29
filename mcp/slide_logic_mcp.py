@@ -11,7 +11,7 @@
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v0.6.0: 3-Layer Architecture — All 22 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.7.0: 3-Layer Architecture — All 24 Tools)
 
 1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー）・
 3階（再帰的 Blueprint AST / Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
@@ -88,11 +88,17 @@ from slide_logic.layer2_deck_argument import (  # noqa: E402
 from slide_logic.layer2_fix_search import (  # noqa: E402
     find_minimal_argument_fix as _l2_find_minimal_argument_fix,
 )
+from slide_logic.layer3_accessibility import (  # noqa: E402
+    audit_deck_accessibility as _l3_audit_deck_accessibility,
+)
 from slide_logic.layer3_deck_budget import (  # noqa: E402
     allocate_deck_budget as _l3_allocate_deck_budget,
 )
 from slide_logic.layer3_deck_rhythm import (  # noqa: E402
     lint_deck_visual_rhythm as _l3_lint_deck_visual_rhythm,
+)
+from slide_logic.layer3_integrity import (  # noqa: E402
+    audit_deck_integrity as _l3_audit_deck_integrity,
 )
 from slide_logic.layer3_priors import suggest_slide_topology as _l3_suggest_topology  # noqa: E402
 from slide_logic.layer3_solver import (  # noqa: E402
@@ -598,6 +604,48 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             max_slides=max_slides,
         )
 
+    @mcp.tool()
+    def audit_deck_accessibility(
+        theme: dict[str, Any] | None = None,
+        theme_path: str | None = None,
+        extra_pairs: list[dict[str, Any]] | None = None,
+        aa_normal_ratio: float = 4.5,
+        aa_large_ratio: float = 3.0,
+        cvd_method: str = "vienot_lms_lab",
+        cvd_min_delta_e: float = 10.0,
+        merge_default_theme: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] テーマ配色・明示ペアに対し W3C WCAG 2.1 相対輝度・コントラスト比（既定 AA 4.5:1 / 大文字・UI 3.0:1）および P/D/T 型色覚多様性（Viénot / Machado）を監査し、色相保存の二分探索による最小補正色を返します。"""
+        return _l3_audit_deck_accessibility(
+            theme=theme,
+            theme_path=theme_path,
+            extra_pairs=extra_pairs,
+            aa_normal_ratio=aa_normal_ratio,
+            aa_large_ratio=aa_large_ratio,
+            cvd_method=cvd_method,
+            cvd_min_delta_e=cvd_min_delta_e,
+            merge_default_theme=merge_default_theme,
+        )
+
+    @mcp.tool()
+    def audit_deck_integrity(
+        slides: list[dict[str, Any]],
+        glossary: list[Any] | dict[str, Any] | None = None,
+        glossary_path: str | None = None,
+        require_chart_unit: bool = True,
+        require_chart_source: bool = True,
+        require_matrix_source: bool = False,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] 出荷前リリースゲートとして、ID重複/空白・未解決プレースホルダ・参照切れ/自己参照・孤立Appendix（循環対応BFS）・Chart/Matrix/AssetSlot の単位/出典欠落・glossary 未登録語を決定論的に一括監査します。"""
+        return _l3_audit_deck_integrity(
+            slides=slides,
+            glossary=glossary,
+            glossary_path=glossary_path,
+            require_chart_unit=require_chart_unit,
+            require_chart_source=require_chart_source,
+            require_matrix_source=require_matrix_source,
+        )
+
     return mcp
 
 
@@ -665,6 +713,31 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
             time_budget_sec=30,
         )
         assert bud_inf["status"] == "INFEASIBLE"
+
+        # WCAG 2.1 accessibility & CVD audit (zero ML load)
+        a11y_ok = _l3_audit_deck_accessibility()
+        assert a11y_ok["verdict"] == "PASS"
+        a11y_bad = _l3_audit_deck_accessibility(theme={"muted": "#9CA3AF", "risk": "#B91C1C", "recommendation": "#4D7C0F"})
+        assert a11y_bad["verdict"] == "FAIL"
+        assert "A11Y_TEXT_CONTRAST_FAIL" in a11y_bad["issue_codes"]
+        assert "A11Y_CVD_CONFLICT" in a11y_bad["issue_codes"]
+
+        # Pre-release deck integrity & reference closure gate (zero ML load)
+        int_ok = _l3_audit_deck_integrity(
+            slides=[
+                {"slide_id": "M1", "role": "main", "title": "未定義エラー解消", "references": ["A1"], "terms_used": ["ARR"], "body": {"type": "Chart", "unit": "億円", "source": "社内DB"}},
+                {"slide_id": "A1", "role": "appendix", "title": "詳細", "references": [], "body": {"type": "Card", "text": "TODOリスト管理機能"}},
+            ],
+            glossary=["ARR"],
+        )
+        assert int_ok["verdict"] == "PASS"
+        int_bad = _l3_audit_deck_integrity(
+            slides=[
+                {"slide_id": "M1", "role": "main", "title": "案", "lead": "[TBD: 確認]", "references": ["NOPE"], "body": {"type": "Chart"}},
+                {"slide_id": "A1", "role": "appendix", "title": "孤立", "body": {"type": "Card", "text": "ok"}},
+            ],
+        )
+        assert int_bad["verdict"] == "FAIL" and {"INT_UNRESOLVED_PLACEHOLDER", "INT_BROKEN_REFERENCE", "INT_ORPHAN_APPENDIX", "INT_MISSING_DATA_PROVENANCE"}.issubset(set(int_bad["issue_codes"]))
 
         # Pure-deterministic Deck Argument DAG (zero ML load)
         launder_res = _l2_solve_deck_argument(
@@ -828,11 +901,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 22 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 5) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 24 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 7) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.6.0 (3-Layer, 22 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.7.0 (3-Layer, 24 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -873,7 +946,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.6.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.7.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 

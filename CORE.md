@@ -261,6 +261,28 @@ ML 依存ゼロ・経験的閾値ゼロの純粋決定論（`mcp/slide_logic/lay
 2. **厳密 2 次元 0-1 ナップサック DP**：残り予算に対して時間軸を GCD 圧縮した上で `dp[k][t]` を解き、全実行可能部分集合中の大域最適解を得る。
 3. **最大剰余法（Largest-Remainder）時間配分**：採用スライドの発話秒数を整数秒で配分し、$\sum a_i = T_{\max}$ を厳密保存する。
 
+### 5.7 WCAG 2.1 コントラスト・色覚多様性監査 ＆ 最小自動補正（`audit_deck_accessibility`）
+
+純粋決定論（`mcp/slide_logic/layer3_accessibility.py`、標準ライブラリのみ・ML/`numpy` 非依存）で、テーマ配色および明示的 `(fg, bg)` ペアに対し以下の 4 規則を監査する。
+
+1. **`A11Y_INVALID_HEX`**：不正な 16 進カラーコード（`#RGB` / `#RRGGBB` 以外）。
+2. **`A11Y_TEXT_CONTRAST_FAIL`**：通常文字ペアが `aa_normal_ratio`（既定 `4.5`）未満。
+3. **`A11Y_LARGE_OR_UI_CONTRAST_FAIL`**：UI 境界・全 `chart_series_*`・`is_large_text=True` ペアが `aa_large_ratio`（既定 `3.0`）未満。
+4. **`A11Y_CVD_CONFLICT`**：意味対立ペア（`risk`/`recommendation`, `risk`/`primary`, `warn`/`recommendation`）および `chart_series_*` ペアの P/D/T 型色覚シミュレーション（既定 `vienot_lms_lab`、`machado_lab` 選択可）が `cvd_min_delta_e`（既定 `10.0`）未満。
+
+コントラスト違反時は幾何学的等コントラスト点 $L^* = \sqrt{1.05 \times 0.05} - 0.05 \approx 0.1791$ を基準に色相保存の二分探索＋8-bit 量子化ガードで最小補正色を提示する（`max(CR(0, L), CR(1, L)) < target` の場合は誠実に `fixable=False` を返す）。
+
+### 5.8 出荷前リリースゲート・参照整合監査（`audit_deck_integrity`）
+
+純粋決定論（`mcp/slide_logic/layer3_integrity.py`、標準ライブラリのみ・ML/`numpy` 非依存）で、公開直前の静的リリースゲートとして以下 6 規則を一括監査する。
+
+1. **`INT_DUPLICATE_SLIDE_ID`**：`slide_id` の空白・`None`・重複。
+2. **`INT_UNRESOLVED_PLACEHOLDER`**：言語境界付きアンカーパターン（`[TBD: ...]`・独立 `TBD`/`FIXME`/`XXX`/`TODO`・`未定`・`要確認`・`仮値`・`20XX年`/`XX万円`/`XX%`・`??%`/`???`・`Lorem ipsum`）。通常語（`未定義`・`未定着`・`重要確認`・`TODOリスト管理機能`・`XXXL` 等）には誤検知しない。
+3. **`INT_BROKEN_REFERENCE`**：空白・`None`・自己参照・存在しない `slide_id` を指す `references[]`。
+4. **`INT_ORPHAN_APPENDIX`**：循環対応 BFS により `role == "main"` から到達不能な `role == "appendix"` スライド。
+5. **`INT_MISSING_DATA_PROVENANCE`**：全再帰 AST 上の `Chart` 単位/出典欠落（`[""]`・空白のみ・仮値出典を厳密に欠落扱い）、任意の `Matrix` 出典欠落（`require_matrix_source=True`）、`AssetSlot` 未設定。
+6. **`INT_UNDEFINED_GLOSSARY_TERM`**：明示的 `terms_used[]` の `glossary`（`list`/`dict`/`aliases`/NFKC/全角空白対応）未登録語。
+
 ---
 
 ## 6. 参考文献（References）

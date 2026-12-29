@@ -10,7 +10,7 @@ description: >-
 
 # Slide Blueprint Designer（3階：検証済み Blueprint AST ＆ Layout IR 設計）
 
-3 階の 5 ツール（`suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `lint_deck_visual_rhythm`, `allocate_deck_budget`）は **ML モデルを一切ロードせず 0 秒起動**する純粋決定論的エンジンである。
+3 階の 7 ツール（`suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `lint_deck_visual_rhythm`, `allocate_deck_budget`, `audit_deck_accessibility`, `audit_deck_integrity`）は **ML モデルを一切ロードせず 0 秒起動**する純粋決定論的エンジンである。
 
 > **責務分離**：`slide-stack` は **論理・数値・空間制約を満たした Blueprint AST と確定座標 Layout IR の提供** に専念し、実際のスライドファイル生成（ネイティブ PowerPoint / 社内 `.pptx` テンプレート適用 / Google Slides / HTML 等）はホストエージェント側（例：Claude Code）が担う。
 
@@ -30,5 +30,5 @@ description: >-
 2. **高密度 AST 構築**：推薦骨格を土台に `./slide-work/03_briefs/slide_XX.json` の全内容を詰め込む（`Card.sections` / `footer_bar` / セル結合 `colspan`/`rowspan` / セル内子 AST / Overlay 5 種を積極活用）。比較表（`Matrix`）を組む場合は事前に **`lint_matrix_axes`** で重複列・ズレセル・列内 1 AU 粒度ブレを確認し、文字量過多の削り込みには **`rank_information_contribution`** を利用する。
 3. **空間・密度 Lint**：`lint_slide_layout(slide_ast=..., theme_path=...)` を実行し、全 17 規則の `error`（はみ出し・意味ずれ・参照切れ・空スロット）と `L3_SPARSE_UNDERFILL`（スカスカ警告）を確認。
 4. **自動修復・比較**：`FAIL` または改善余地がある場合は `evaluate_layout_edits(slide_ast=..., include_auto_repairs=True)` で 4 種自動修復（`rebalance_ratios`, `cross_slide_zoom_extract`, `cross_slide_focus_step`, `cross_slide_carry_over`）を比較し、最良案を採用する。`verdict != "FAIL"` の AST を `./slide-work/04_ast/slide_XX.diagram.json` へ保存。
-5. **デッキ視覚リズム監査**：複数スライドの AST が揃ったら `lint_deck_visual_rhythm(slides_ast=[...], suggest_repairs=True)` を実行し、同一骨格 3 頁以上連続（`L3_DECK_TOPOLOGY_MONOTONY`）と強調色過剰（`L3_DECK_EMPHASIS_OVERUSE`）を監査する。単調連続が検知された場合は `monotony_breaker` が提案する代替トポロジーへ中央頁を置換して再検証する。
+5. **デッキ視覚リズム監査・配色アクセシビリティ・出荷前整合ゲート**：複数スライドの AST が揃ったら `lint_deck_visual_rhythm(slides_ast=[...], suggest_repairs=True)` で単調連続と強調色過剰を監査し、配色カスタマイズ時は `audit_deck_accessibility(theme=..., theme_path=...)` で WCAG 2.1 と P/D/T 型色覚多様性（違反時は色相保存の最小補正色を適用）を検証する。提出直前には `audit_deck_integrity(slides=[...], glossary_path=...)` で ID 重複・未解決 `[TBD]`・参照切れ・孤立 Appendix・単位/出典欠落・用語未登録をゼロにする。
 6. **ホストエージェントへ受け渡し（描画委譲）**：`./slide-work/04_ast/slide_XX.diagram.json` に保存した検証済み AST と `layout_ir`（確定ボックス座標・`[8.8, 12.0] px` フォント上限・占有率・強調ロール・`[TBD: ...]`）をホストエージェント（例：Claude Code）へ渡し、社内テンプレート／ネイティブ PowerPoint／Google Slides／HTML 等で最終スライドへ描画する。
