@@ -1,10 +1,11 @@
 {
   "mcpServers": {
     "slide-stack": {
-      "command": "uv",
+      "command": "uvx",
       "args": [
-        "run",
-        "/ABSOLUTE/PATH/TO/slide-stack/mcp/slide_logic_mcp.py",
+        "--from",
+        "git+https://github.com/fuwasegu/slide-stack.git",
+        "slide-stack-mcp",
         "--embed-model",
         "microsoft/harrier-oss-v1-0.6b",
         "--llm-model",

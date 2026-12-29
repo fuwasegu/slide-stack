@@ -48,13 +48,51 @@ LLM に企画メモをそのまま渡してスライドを生成すると、次�
 
 ### 1. スキルの配置（全 8 スキル）
 
-Agent Skills CLI を使う場合：
+#### 方法 A：`mise` の `[skills]` で導入・バージョン管理（推奨）
+
+`mise >= 2026.12.10` の宣言的 `[skills]` 機能（experimental）に対応しています。全 8 スキルは `skills/<スキル名>/SKILL.md` 規約に沿って配置されているため、`path = "skills/*"` で一括導入できます。
+
+```toml
+# mise.toml（グローバルなら ~/.config/mise/config.toml）
+[settings]
+experimental = true
+
+[settings.skills]
+dirs = [".agents/skills", ".claude/skills"]
+# グローバル利用時は global_dirs も指定
+# global_dirs = [".agents/skills", ".claude/skills"]
+
+[skills.slide-stack]
+source = "github:fuwasegu/slide-stack"
+path = "skills/*"
+# ref = "main" または GitHub Release 作成後は version = "2" / "latest" も指定可能
+```
+
+単体スキルのみ取り込む場合は `path` を省略できます：
+
+```toml
+[skills.slide-logic-linter]
+source = "github:fuwasegu/slide-stack"
+```
+
+CLI から導入・同期・ロック固定する手順：
+
+```bash
+# 一括追加（または上記 mise.toml を記述）
+mise skills add --all github:fuwasegu/slide-stack
+
+mise install
+mise skills sync          # グローバル設定なら --global を付与
+mise lock                 # mise.lock でコミット SHA・ハッシュを固定
+```
+
+#### 方法 B：Agent Skills CLI（`npx skills`）
 
 ```bash
 npx skills add fuwasegu/slide-stack
 ```
 
-リポジトリから直接配置する場合：
+#### 方法 C：リポジトリを clone して配置
 
 ```bash
 git clone https://github.com/fuwasegu/slide-stack.git
@@ -70,18 +108,19 @@ cd slide-stack
 ./install.sh --lightweight
 ```
 
-### 2. MCP サーバーの登録
+### 2. MCP サーバーの登録（`git clone` 不要・`uvx` 直起動）
 
-`./install.sh` が出力する JSON（または [mcp/mcp.full.example.json](mcp/mcp.full.example.json) / [mcp/mcp.lightweight.example.json](mcp/mcp.lightweight.example.json)）を `.mcp.json` に貼り付けてクライアントを再起動してください。
+`mise [skills]` や `npx skills` は `SKILL.md` のみを同期するため、MCP サーバーは `uvx` 経由で直接起動できます（[mcp/mcp.full.example.json](mcp/mcp.full.example.json) / [mcp/mcp.lightweight.example.json](mcp/mcp.lightweight.example.json) 参照）。
 
 ```json
 {
   "mcpServers": {
     "slide-stack": {
-      "command": "uv",
+      "command": "uvx",
       "args": [
-        "run",
-        "/ABSOLUTE/PATH/TO/slide-stack/mcp/slide_logic_mcp.py",
+        "--from",
+        "git+https://github.com/fuwasegu/slide-stack.git",
+        "slide-stack-mcp",
         "--embed-model",
         "microsoft/harrier-oss-v1-0.6b",
         "--llm-model",
@@ -93,6 +132,8 @@ cd slide-stack
 ```
 
 > **超軽量モード**：`--llm-model` の代わりに `--no-llm-sensor` を指定すると、2B LLM を常駐させず `Harrier 0.6B` の独立 Pillar 監査と DF-QuAD 計算のみで稼働します（役割判定はエージェント側から `role_override` で渡します）。
+>
+> **ローカル clone から起動する場合**：`./install.sh` が出力する `uv run /ABSOLUTE/PATH/TO/slide-stack/mcp/slide_logic_mcp.py ...` のスニペットを `.mcp.json` に貼り付けてください。
 
 ---
 
@@ -143,6 +184,7 @@ uv run --python 3.11 --with pytest --with python-pptx --with numpy --with 'mcp>=
 slide-stack/
 ├── README.md
 ├── CORE.md                              # 数理モデル・アルゴリズム・制約仕様
+├── pyproject.toml                       # uvx 直起動用パッケージ定義（slide-stack-mcp）
 ├── LICENSE                              # MIT License
 ├── install.sh                           # 全 8 スキル配置 & .mcp.json スニペット出力
 ├── mcp/
