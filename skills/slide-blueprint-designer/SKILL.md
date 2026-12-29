@@ -10,7 +10,7 @@ description: >-
 
 # Slide Blueprint Designer（3階：再帰的 Compositional Slide Compiler）
 
-3 階の 4 ツール（`suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `compile_slide`）は **ML モデルを一切ロードせず 0 秒起動**する純粋決定論的エンジンである。
+3 階の 5 ツール（`suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `lint_deck_visual_rhythm`, `compile_slide`）は **ML モデルを一切ロードせず 0 秒起動**する純粋決定論的エンジンである。
 
 主要な入れ子 AST パターンは [references/ast_cookbook.md](references/ast_cookbook.md) を参照すること。
 
@@ -29,4 +29,5 @@ description: >-
 2. **高密度 AST 構築**：推薦骨格を土台に `./slide-work/03_briefs/slide_XX.json` の全内容を詰め込む（`Card.sections` / `footer_bar` / セル結合 `colspan`/`rowspan` / セル内子 AST / Overlay 5 種を積極活用）。比較表（`Matrix`）を組む場合は事前に **`lint_matrix_axes`** で重複列・ズレセル・列内 1 AU 粒度ブレを確認し、文字量過多の削り込みには **`rank_information_contribution`** を利用する。
 3. **空間・密度 Lint**：`lint_slide_layout(slide_ast=..., theme_path=...)` を実行し、全 17 規則の `error`（はみ出し・意味ずれ・参照切れ・空スロット）と `L3_SPARSE_UNDERFILL`（スカスカ警告）を確認。
 4. **自動修復・比較**：`FAIL` または改善余地がある場合は `evaluate_layout_edits(slide_ast=..., include_auto_repairs=True)` で 4 種自動修復（`rebalance_ratios`, `cross_slide_zoom_extract`, `cross_slide_focus_step`, `cross_slide_carry_over`）を比較し、最良案を採用する。`verdict != "FAIL"` の AST を `./slide-work/04_ast/slide_XX.diagram.json` へ保存。
-5. **同期コンパイル ＆ 監査**：全頁揃ったら `compile_slide(slides_ast=[...], output_dir="./slide-work/05_output", formats=["svg","html","pptx"], deck_name="deck", allow_fail=False)` を実行し、`pptx_audit`（`table_count == 0`, `out_of_bounds_count == 0`, `min_body_pt >= 6.6`, `max_body_pt <= 9.0`, タイトル 1 行・リード 2 行）を確認してユーザーへ報告する。
+5. **デッキ視覚リズム監査**：複数スライドの AST が揃ったら `lint_deck_visual_rhythm(slides_ast=[...], suggest_repairs=True)` を実行し、同一骨格 3 頁以上連続（`L3_DECK_TOPOLOGY_MONOTONY`）と強調色過剰（`L3_DECK_EMPHASIS_OVERUSE`）を監査する。単調連続が検知された場合は `monotony_breaker` が提案する代替トポロジーへ中央頁を置換して再検証する。
+6. **同期コンパイル ＆ 監査**：全頁揃ったら `compile_slide(slides_ast=[...], output_dir="./slide-work/05_output", formats=["svg","html","pptx"], deck_name="deck", allow_fail=False)` を実行し、`pptx_audit`（`table_count == 0`, `out_of_bounds_count == 0`, `min_body_pt >= 6.6`, `max_body_pt <= 9.0`, タイトル 1 行・リード 2 行）を確認してユーザーへ報告する。

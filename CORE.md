@@ -67,9 +67,9 @@
 
 | 層 | 初回呼出時のロード対象 | 特徴 |
 |---|---|---|
-| **Layer 3（4 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動** |
-| **Layer 1（7 ツール）** | `Harrier 0.6B` のみ | Layer 2 の LLM センサーをロードしない |
-| **Layer 2（3 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B` | `--no-llm-sensor` 指定時は LLM をロードしない |
+| **Layer 3（5 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動** |
+| **Layer 1（11 ツール）** | `Harrier 0.6B` のみ | Layer 2 の LLM センサーをロードしない |
+| **Layer 2（4 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` は既定 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード |
 
 ---
 
@@ -169,6 +169,19 @@ Toulmin（1958）の構造に対応づけて 4 種の欠損（`UNDEFEATED_ATTACK
 
 不成立（`FAIL`）時は `evaluate_argument_edits` により **ルート A（材料補完）** と **ルート B（主張のトーンダウン：例「一斉導入 → 検証 PoC」）** を同一エンジン上で数値比較する。
 
+### 3.6 Deck 全体・多段 QBAF DAG ソルバー（`solve_deck_argument`）
+
+単一スライド論証を超え、複数スライドの主張連鎖 $G = (V, E)$ を Kahn のトポロジカルソート順に評価する純粋決定論的エンジンである（`mcp/slide_logic/layer2_deck_argument.py`）。
+
+1. **中心化双極伝播（Centered Bipolar Claim Transmission）**：生の $\sigma(u) < 0.50$ をそのまま `support` エッジへ流すと棄却前提が下流を押し上げる「ゾンビ押し上げ」が生じるため、中立事前値 `0.50` からの符号付き純強度 $\Delta(u) = 2\sigma(u) - 1 \in [-1, +1]$ を伝播する。
+   - 空スライド（$\sigma = 0.50$）：$\Delta(u) = 0$（偽の確信度加算なし）。
+   - `support` エッジ：$\Delta(u) \ge 0$ なら $w\Delta(u)$ を支持集合と推移根拠集合へ加え、$\Delta(u) < 0$（棄却前提）なら $w|\Delta(u)|$ を攻撃集合へ回す（根拠集合には入れない）。
+   - `attack` エッジ：$\Delta(u) > 0$ のときのみ $w\Delta(u)$ を攻撃集合へ加える（棄却された反証スライドからの攻撃は `0` に消滅）。
+2. **推移的葉根拠上限（Transitive Leaf-Ground Epistemic Ceiling）**：各ノードが支持元から引き継ぐ葉根拠値 $E_{\sup}(v) = \max_{u \in P_{\sup}^{\text{active}}(v)} E(u)$ により $\sigma(v) = \min(\sigma_{\text{raw}}(v),\, \tau_v + (1-\tau_v)E_{\sup}(v))$ を課す。これにより葉が仮説（$\tau = 0.30$）のみであれば、任意の深さ・ファンインの DAG でも $\sigma(S_{\text{final}}) \le 0.65 < 0.70$ を厳密に維持する（`EPISTEMIC_LAUNDERING` 防止）。
+3. **構造パラドックス検知**：`CIRCULAR_ARGUMENT`（循環論法）、`DISCONNECTED_ARGUMENT`（到達不能な孤立スライド）、`SIGN_CONFLICT_PATH`（正負両パリティで結論へ届く極性矛盾）、`EPISTEMIC_LAUNDERING`。
+4. **大域的反事実ボトルネック特定**：各スライドの未処理反証・仮説根拠群を修正して **DAG 全体を再伝播** し、`global_delta_sigma` 降順で本当に最終結論へ効くスライドを順位付けする。
+5. **任意オプション：2 点アフィン較正済み誤配線監査（`check_edge_semantics=True`）**：外部固定クラスタ（同一トピック中央値 $\delta_{\text{same}}$ / 異トピック中央値 $\delta_{\text{cross}}$）で $\tilde{d} = (d - \delta_{\text{same}}) / (\delta_{\text{cross}} - \delta_{\text{same}})$ を算出し、正アフィン変換不変（モデル非依存）に無関係スライド間の誤配線候補を `OK` / `REVIEW` / `WARN` で検出する。
+
 ---
 
 ## 4. 関係センサー設計：1-Token Logit 抽出と Prior Mean-Centering
@@ -228,6 +241,15 @@ PowerPoint 標準テーブル（`slide.shapes.add_table()`）は一切使用し�
   $$h_i = \min\!\Big(h_i^{\text{req}} + \Delta,\; \max(1.45\,h_i^{\text{req}},\, 34\text{px}),\; h_{\max}\Big)$$
 - **Linter 規則（17+ 規則）**：意味-視覚整合（`L3_TITLE_OVERFLOW`, `L3_LEAD_OVERFLOW`, `L3_PARALLEL_CHEVRON`, `L3_ORDER_WITHOUT_FLOW`, `L3_DERIVATION_FLAT_SPLIT`, `L3_SYMMETRIC_CONTRAST`, `L3_NO_EMPHASIS_ON_FOCUS`, `L3_UNDIRECTED_CYCLE`, `L3_REVERSE_FLOW`, `L3_COLOR_ROLE_COLLISION`, `L3_TOO_MANY_MAJOR_FIGS`, `L3_FONT_TOO_LARGE`, `L3_RING_ORG_CHART`, `L3_EXCESSIVE_NESTING`）、密度・構造（`L3_SPARSE_UNDERFILL`［占有率 `< 0.35`］, `L3_UNIFIED_CHART_SCALE`, `L3_COMPLEX_WITHOUT_CALLOUT`, `L3_BROKEN_OVERLAY_REF`, `L3_EMPTY_NESTED_SLOT`, `L3_OVERLAY_OCCLUSION`［交差率 `> 12%`］）。
 - **4 種自動修復（`evaluate_layout_edits`）**：`rebalance_ratios` / `cross_slide_zoom_extract` / `cross_slide_focus_step` / `cross_slide_carry_over`。
+
+### 5.5 Deck 視覚リズム監査 ＆ 単調打破探索（`lint_deck_visual_rhythm`）
+
+純粋決定論（`mcp/slide_logic/layer3_deck_rhythm.py`、ML 依存ゼロ・`numpy` 非依存）で、デッキ全体の視覚的リズムを以下の 2 規則で監査する。
+
+1. **`L3_DECK_TOPOLOGY_MONOTONY`**：各頁 `body` AST の構造シグネチャ（例：`Split(horizontal)[Card,Card,Card]`, `Matrix(eval_mark)`）について最大連続長 `max_run_length >= 3` を検知する。`suggest_repairs=True` 時は連続区間中央の頁に対し、`suggest_slide_topology` から候補を探索して **置換後 `max_run_length <= 2` かつ `lint_and_solve_slide` 非 `FAIL`** の最良代替骨格（`monotony_breaker`）を返す。
+2. **`L3_DECK_EMPHASIS_OVERUSE`**：デッキ全体の意味強調比率 `accent_ratio >= 0.52` または `risk` 優勢スライドの連続長 `>= 3` を検知する。
+
+※各スライドの占有率・本文フォント範囲は `per_slide_summary` に参考値として同梱するが、単一スライド制約（`L3_SPARSE_UNDERFILL` および `[8.8, 12.0] px` クランプ）との重複・交絡を避けるため合否判定規則には使用しない。
 
 ---
 

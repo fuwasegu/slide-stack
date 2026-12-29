@@ -11,7 +11,7 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_18_TOOLS = {
+EXPECTED_20_TOOLS = {
     # Layer 1 (11)
     "scan_unknown_terms",
     "get_glossary",
@@ -24,15 +24,17 @@ EXPECTED_18_TOOLS = {
     "audit_mece_coverage",
     "lint_deck_flow",
     "lint_matrix_axes",
-    # Layer 2 (3)
+    # Layer 2 (4)
     "solve_argument",
     "evaluate_argument_edits",
     "export_argument_map",
-    # Layer 3 (4)
+    "solve_deck_argument",
+    # Layer 3 (5)
     "suggest_slide_topology",
     "lint_slide_layout",
     "evaluate_layout_edits",
     "compile_slide",
+    "lint_deck_visual_rhythm",
 }
 
 
@@ -47,12 +49,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_18_tools():
+def test_mcp_exposes_exact_20_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_18_TOOLS
+    assert names == EXPECTED_20_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 
@@ -79,10 +81,24 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
     assert "baseline" in ed_l3
     comp = _call_tool_sync(mcp, "compile_slide", {"slides_ast": [slide], "output_dir": str(tmp_path / "l3"), "formats": ["svg", "html", "pptx"], "allow_fail": False})
     assert comp["pptx_audit"]["table_count"] == 0
+    rhythm = _call_tool_sync(mcp, "lint_deck_visual_rhythm", {"slides_ast": [slide]})
+    assert rhythm["verdict"] in ("PASS", "WARN")
+
+    # Pure deterministic solve_deck_argument must also leave _l1 and _l2 unloaded
+    dag_res = _call_tool_sync(mcp, "solve_deck_argument", {
+        "slides": [
+            {"id": "S1", "claim": "前提", "items": [{"id": "e1", "evidence_type": "quantitative", "role": "support", "weight": 0.9}]},
+            {"id": "S2", "claim": "結論", "items": []},
+        ],
+        "edges": [{"src": "S1", "dst": "S2", "kind": "support", "weight": 0.9}],
+        "target_slide_id": "S2",
+        "check_edge_semantics": False,
+    })
+    assert dag_res["verdict"] == "PASS"
 
     # CRITICAL ASSERTION: both Layer 1 and Layer 2 are STILL completely unloaded!
-    assert holder._l1 is None, "Layer 3 MUST NOT load Layer 1 Embedder!"
-    assert holder._l2 is None, "Layer 3 MUST NOT load Layer 2 LLM Scorer!"
+    assert holder._l1 is None, "Layer 3 and pure Deck DAG MUST NOT load Layer 1 Embedder!"
+    assert holder._l2 is None, "Layer 3 and pure Deck DAG MUST NOT load Layer 2 LLM Scorer!"
 
     # Now call Layer 1 tools -> loads _l1 ONLY, _l2 stays None
     gpath = str(tmp_path / "glossary.json")

@@ -12,7 +12,7 @@ description: >-
 # Slide Argument Solver（2階：縦の論証構造ソルバー ＆ 欠損逆算）
 
 このスキルは、LLM の「今ある材料だけでそれっぽいスライドを捏造する」癖を封印し、
-決定論的な数理エンジン（`slide-stack` MCP の 2階ツール群：`solve_argument` / `evaluate_argument_edits` / `export_argument_map`）と
+決定論的な数理エンジン（`slide-stack` MCP の 2階ツール群：`solve_argument` / `evaluate_argument_edits` / `export_argument_map` / `solve_deck_argument`）と
 人間との対話によって、**主張を支えきれる最適な論証構造**と**足りない材料の優先順位**を導き出すための操縦マニュアルである。
 
 ## 入力抽出の方針（パーサーは基本 AI 任せ）
@@ -73,4 +73,9 @@ description: >-
 2. 結果を `./slide-work/03_briefs/slide_XX.json` の `l2_result` フィールドへ保存する。
 3. 未解消の `critical` 欠損があり追加調査が必要な場合は **`slide-gap-research`** へ渡す。
 4. 構造を視覚確認したい場合は `export_argument_map` で QBAF 論証構造 DAG の HTML を書き出してパスを案内する。
-5. 論証が固まったスライドの箇条書き粒度をさらに整える場合は **`slide-logic-linter`** へ、最終的なレイアウト AST・SVG/PPTX コンパイルへ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。
+5. **論証が固まったスライド群の Deck 大域検証は `solve_deck_argument` を使う**
+   複数スライドの主張連鎖 `S1 → S2 → S_final` を組んだら、`solve_deck_argument(slides=..., edges=..., target_slide_id=..., check_edge_semantics=...)`（既定は純粋決定論・0秒起動）で以下を必ず監査する：
+   - 構造パラドックス：`CIRCULAR_ARGUMENT`（循環論法）、`DISCONNECTED_ARGUMENT`（孤立スライド）、`SIGN_CONFLICT_PATH`（正負経路の極性矛盾）、`EPISTEMIC_LAUNDERING`（多段仮説ロンダリング防止：仮説のみでは任意段数でも `σ ≤ 0.65 < 0.70`）
+   - 中心化双極伝播（`Δ = 2σ - 1`）：棄却された前提スライドが下流を押し上げることを防ぎ、大域的反事実ボトルネック（`global_delta_sigma`）順に補強すべきスライドを特定する。
+   - `check_edge_semantics=True` を指定すると、2 点アフィン較正済み距離（`edge_dist_2pt`）で無関係スライド間の誤配線も検出できる（Layer 1 埋め込みのみロード）。
+6. 論証が固まったスライドの箇条書き粒度をさらに整える場合は **`slide-logic-linter`** へ、最終的なレイアウト AST・SVG/PPTX コンパイルへ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。

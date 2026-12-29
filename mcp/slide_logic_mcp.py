@@ -12,15 +12,16 @@
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v2.0: 3-Layer Architecture — All 14 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.3.0: 3-Layer Architecture — All 20 Tools)
 
-1階（横の幾何学 Linter）・2階（縦の DF-QuAD 論証ソルバー）・3階（再帰的 Compositional Slide Compiler）を
-1 本の決定論的 MCP サーバー（stdio）として統合提供する。
+1階（横の幾何学 Linter & 大域構造監査）・2階（縦の DF-QuAD 論証ソルバー & 多段 DAG ソルバー）・
+3階（再帰的 Compositional Slide Compiler & Deck 視覚リズム監査）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
 
 3層独立 Lazy Load（厳守）:
-  - 3階ツール（11–14）: 純粋決定論的アルゴリズムのみ。Harrier も Qwen も一切ロードせず 0 秒起動。
-  - 1階ツール（1–7）  : 初回呼出時のみ Harrier 0.6B をロード。
-  - 2階ツール（8–10） : 初回呼出時のみ Qwen3.5-2B をロード（--no-llm-sensor 時はロードしない）。
+  - 3階ツール（15–19）および 2階 `solve_deck_argument`（既定 `check_edge_semantics=False`）:
+    純粋決定論的アルゴリズムのみ。Harrier も Qwen も一切ロードせず 0 秒起動。
+  - 1階ツール（1–11） : 初回呼出時のみ Harrier 0.6B をロード。
+  - 2階ツール（12–14）: 初回呼出時のみ Qwen3.5-2B をロード（--no-llm-sensor 時はロードしない）。
 
 提供する MCP ツール（全 14 種）:
   [Layer 1: 横の整合性・概念座標系]
@@ -78,6 +79,12 @@ from slide_logic.layer2_argument import (  # noqa: E402
     ArgumentSolverEngine,
     CausalMCQLogitScorer,
     DemoLLMScorer,
+)
+from slide_logic.layer2_deck_argument import (  # noqa: E402
+    solve_deck_argument as _l2_solve_deck_argument,
+)
+from slide_logic.layer3_deck_rhythm import (  # noqa: E402
+    lint_deck_visual_rhythm as _l3_lint_deck_visual_rhythm,
 )
 from slide_logic.layer3_priors import suggest_slide_topology as _l3_suggest_topology  # noqa: E402
 from slide_logic.layer3_render_pptx import compile_slides as _l3_compile_slides  # noqa: E402
@@ -403,7 +410,26 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             "critical_deficiency_count": res["critical_deficiency_count"],
         }
 
-    # --- Layer 3 Tools (11-14: Pure Deterministic, Zero ML Model Load) ---
+    @mcp.tool()
+    def solve_deck_argument(
+        slides: list[dict[str, Any]],
+        edges: list[dict[str, Any]],
+        target_slide_id: str,
+        pass_threshold: float = 0.70,
+        check_edge_semantics: bool = False,
+    ) -> dict[str, Any]:
+        """[Layer 2 / 既定0秒起動] 複数スライドの論証連鎖を QBAF DAG（中心化双極伝播 Δ=2σ-1＋葉根拠推移上限）として解き、構造パラドックス（循環・孤立・極性矛盾・仮説ロンダリング）と大域ボトルネック順位を返します。check_edge_semantics=True 時のみ Layer 1 埋め込みで誤配線を監査します。"""
+        l1_eng = holder.get_layer1() if check_edge_semantics else None
+        return _l2_solve_deck_argument(
+            slides=slides,
+            edges=edges,
+            target_slide_id=target_slide_id,
+            pass_threshold=pass_threshold,
+            check_edge_semantics=check_edge_semantics,
+            layer1_engine=l1_eng,
+        )
+
+    # --- Layer 3 Tools (15-19: Pure Deterministic, Zero ML Model Load) ---
     @mcp.tool()
     def suggest_slide_topology(
         primary_logic: str,
@@ -470,6 +496,21 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             allow_fail=allow_fail,
         )
 
+    @mcp.tool()
+    def lint_deck_visual_rhythm(
+        slides_ast: list[dict[str, Any]],
+        theme: dict[str, str] | None = None,
+        theme_path: str | None = None,
+        suggest_repairs: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] デッキ全体の骨格単調さ（同一シグネチャ 3 頁以上連続）と意味強調色の過剰使用（accent_ratio ≥ 52% / risk 3 頁以上連続）を監査し、単調打破の代替トポロジーを提案します。"""
+        return _l3_lint_deck_visual_rhythm(
+            slides_ast=slides_ast,
+            theme=theme,
+            theme_path=theme_path,
+            suggest_repairs=suggest_repairs,
+        )
+
     return mcp
 
 
@@ -498,7 +539,39 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         comp = _l3_compile_slides([l3_slide], output_dir=str(Path(td) / "l3_out"), formats=["svg", "html", "pptx"], deck_name="selftest", allow_fail=True)
         assert comp["pptx_audit"]["table_count"] == 0
         assert comp["pptx_audit"]["out_of_bounds_count"] == 0
-        assert holder._l1 is None and holder._l2 is None, "Layer 3 must NEVER load Layer 1 or Layer 2!"
+
+        # Deck visual rhythm (zero ML load)
+        rhythm_mono = _l3_lint_deck_visual_rhythm([l3_slide, l3_slide, l3_slide], suggest_repairs=True)
+        assert any(i["code"] == "L3_DECK_TOPOLOGY_MONOTONY" for i in rhythm_mono["issues"])
+        assert rhythm_mono["monotony_breaker"]["repaired"] is True
+        assert rhythm_mono["monotony_breaker"]["new_max_run"] <= 2
+
+        # Pure-deterministic Deck Argument DAG (zero ML load)
+        launder_res = _l2_solve_deck_argument(
+            slides=[
+                {"id": "S1", "claim": "仮説1", "items": [
+                    {"id": "h1", "evidence_type": "hypothesis", "role": "support", "weight": 0.9},
+                    {"id": "h2", "evidence_type": "hypothesis", "role": "support", "weight": 0.9},
+                ]},
+                {"id": "S2", "claim": "仮説2", "items": [
+                    {"id": "h3", "evidence_type": "hypothesis", "role": "support", "weight": 0.9},
+                    {"id": "h4", "evidence_type": "hypothesis", "role": "support", "weight": 0.9},
+                ]},
+                {"id": "S3", "claim": "中間結論", "items": []},
+                {"id": "S4", "claim": "最終結論", "items": []},
+            ],
+            edges=[
+                {"src": "S1", "dst": "S3", "kind": "support", "weight": 0.9},
+                {"src": "S2", "dst": "S3", "kind": "support", "weight": 0.9},
+                {"src": "S3", "dst": "S4", "kind": "support", "weight": 0.9},
+                {"src": "S1", "dst": "S4", "kind": "support", "weight": 0.85},
+            ],
+            target_slide_id="S4",
+            check_edge_semantics=False,
+        )
+        assert launder_res["verdict"] == "FAIL" and launder_res["sigma_target"] <= 0.6501
+        assert launder_res["laundering_detected"] is True
+        assert holder._l1 is None and holder._l2 is None, "Layer 3 and pure Deck DAG must NEVER load Layer 1 or Layer 2!"
 
         # --- Layer 1 (Tools 1-7): must load _l1 only, NOT _l2 ---
         l1 = holder.get_layer1()
@@ -545,6 +618,17 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         assert df["tortuosity"] >= 1.0 - 1e-6
         mx = l1.lint_matrix_axes(["案", "効果", "費用"], [["A案", "改善", "100万"], ["B案", "向上", "200万"], ["C案", "短縮", "300万"]])
         assert mx["anova_energy_balance_err"] < 1e-9
+        deck_sem = _l2_solve_deck_argument(
+            slides=[
+                {"id": "S1", "claim": "現状課題が深刻である", "items": [{"id": "e1", "evidence_type": "quantitative", "role": "support", "weight": 0.9}]},
+                {"id": "S2", "claim": "新システム導入で解決する", "items": []},
+            ],
+            edges=[{"src": "S1", "dst": "S2", "kind": "support", "weight": 0.9}],
+            target_slide_id="S2",
+            check_edge_semantics=True,
+            layer1_engine=l1,
+        )
+        assert deck_sem["edge_semantics"]["enabled"] is True
         assert holder._l2 is None, "Layer 1 must NOT load Layer 2!"
 
         # --- Layer 2 (Tools 8-10 + DF-QuAD Math Invariants) ---
@@ -606,11 +690,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 18 MCP tools (Layer 1: 11 + Layer 2: 3 + Layer 3: 4) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 20 MCP tools (Layer 1: 11 + Layer 2: 4 + Layer 3: 5) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.2.0 (3-Layer, 18 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.3.0 (3-Layer, 20 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -651,7 +735,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.2.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.3.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 

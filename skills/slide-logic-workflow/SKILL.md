@@ -8,7 +8,7 @@ description: >-
 
 # Slide Logic Workflow（全 8 スキル・3 階建て統合オーケストレーター）
 
-`slide-stack` MCP サーバー（全 18 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
+`slide-stack` MCP サーバー（全 20 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
 **発想 → 構成 → 根拠整備 → 2階 論証・欠損調査 → 1階 粒度 → 3階 コンパイル（SVG/HTML/PPTX）** を一気通貫で回す統合ガイドである。
 
 ## ルーティング表（ユーザーの現在地から最短ルートを選ぶ）
@@ -18,7 +18,7 @@ description: >-
 | 目的/手段の整理・アイデア出し・前提疑い | `slide-ideation` | → `./slide-work/01_ideation.md` |
 | デッキ構成・主張連鎖 `C1→C2→C3`・頁設計 | `slide-outline-architect` | `01_ideation.md` → `02_outline.md`（`lint_outline` 必須） |
 | 雑多メモを1項目1命題＋事実/仮説分離・用語同期 | `slide-evidence-framer` | → `./glossary.json`, `03_briefs/slide_XX.json` |
-| 主張を支えきれるか検証・足りない穴の逆算 | `slide-argument-solver`（2階） | `03_briefs/slide_XX.json` 更新（`l2_result`） |
+| 主張を支えきれるか検証・足りない穴の逆算・多段連鎖監査 | `slide-argument-solver`（2階） | `03_briefs/slide_XX.json` 更新（`l2_result`）＋ `solve_deck_argument` |
 | `Δσ(C)` 最大の欠損を狙い撃ちで調査 | `slide-gap-research` | `deficiencies` → `evaluate_argument_edits` 検証 |
 | 並列箇条書きの粒度（AU）・包含・重複整理 | `slide-logic-linter`（1階） | `03_briefs/slide_XX.json` 更新（`l1_result`） |
 | 論理検証済みブリーフから AST・SVG/HTML/PPTX 生成 | `slide-blueprint-designer`（3階） | → `04_ast/slide_XX.diagram.json`, `05_output/` |
@@ -46,7 +46,7 @@ description: >-
 ### Phase 2：2階 論証ソルバー ＆ 欠損駆動調査（`slide-argument-solver` ⇄ `slide-gap-research`）
 1. `solve_argument` を実行し、`audit_hints` を確認・必要なら `role_override` で再評価。
 2. `verdict == "FAIL"` の場合、架空値を捏造せず、`deficiencies` 上位の穴を `slide-gap-research` で調査するか、`evaluate_argument_edits` で「データ補完 vs 主張トーンダウン」を比較してユーザーに決定を委ねる。
-3. 結果を `03_briefs/slide_XX.json` の `l2_result` へ保存。
+3. 結果を `03_briefs/slide_XX.json` の `l2_result` へ保存。複数スライドの主張連鎖が揃った段階で `solve_deck_argument`（既定 0 秒起動、`check_edge_semantics=True` で誤配線監査可）を実行し、循環・孤立・極性矛盾・仮説ロンダリングと大域ボトルネックを確認する。
 
 ### Phase 3：1階 横の幾何学 Linter（`slide-logic-linter`）
 1. 各スライド・階層の並列要素に対して `lint_slide`（または `lint_outline`）を実行。
@@ -56,7 +56,8 @@ description: >-
 1. `suggest_slide_topology`（0秒起動）でレイアウト Prior × `l2_result` × `l1_result` から骨格候補を取得（未解消欠損は `[TBD: ...]` を誠実に保持）。
 2. 高密度入れ子 AST を構築し、`lint_slide_layout` で 17 規則と `L3_SPARSE_UNDERFILL`（占有率 ≥ 35%〜40% 目安）を検証。
 3. 必要に応じ `evaluate_layout_edits(include_auto_repairs=True)` で 4 種自動修復を評価。
-4. `./slide-work/04_ast/slide_XX.diagram.json` 保存後、`compile_slide(allow_fail=False)` で `./slide-work/05_output/` へ SVG/HTML/PPTX（`table_count == 0`）を出力する。
+4. 全頁の AST が揃ったら `lint_deck_visual_rhythm`（0 秒起動）でデッキ全体の骨格単調さ・強調色過剰を監査し、必要なら `monotony_breaker` 候補で中央頁を置換する。
+5. `./slide-work/04_ast/slide_XX.diagram.json` 保存後、`compile_slide(allow_fail=False)` で `./slide-work/05_output/` へ SVG/HTML/PPTX（`table_count == 0`）を出力する。
 
 ### Phase 5：最終メトリクス報告
 1. 各層の定量メトリクス（2階 `σ(C)`・残存欠損、1階 `spread_off_au`、3階 `occupancy`・`pptx_audit`）と出力ファイルパスを簡潔に報告する。
