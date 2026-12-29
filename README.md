@@ -67,8 +67,10 @@ dirs = [".agents/skills", ".claude/skills"]
 [skills.slide-stack]
 source = "github:fuwasegu/slide-stack"
 path = "skills/*"
-version = "0.1" # または "0.1.0" / "latest" / ref = "main"
+ref = "v0.1.0" # 公開から24時間以上経っていれば version = "0.1" も可
 ```
+
+> **リリース直後（24時間以内）に `version = "0.1"` を使う場合**：`mise` の既定 `minimum_release_age` により最新リリースや `HEAD` が弾かれることがあります。`ref = "v0.1.0"` のようにタグを直接指定するか、`MISE_MINIMUM_RELEASE_AGE=0 mise install` / `MISE_MINIMUM_RELEASE_AGE=0 mise lock` を実行してください（`mise >= 2026.12.8` 必須）。
 
 単体スキルのみ取り込む場合は `path` を省略できます：
 
