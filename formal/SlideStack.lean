@@ -7,3 +7,4 @@ import SlideStack.DeckArgument
 import SlideStack.DeckRhythm
 import SlideStack.DeckNumbers
 import SlideStack.DeckBudget
+import SlideStack.DeckFixSearch

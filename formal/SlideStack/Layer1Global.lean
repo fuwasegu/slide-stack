@@ -664,4 +664,40 @@ theorem pathLen1D_shift_invariant (c : Rat) :
     have hsub : (y + c) - (x + c) = y - x := by grind
     rw [hsub, ih]
 
+/-! ### 7. Two-Point Affine Distance Calibration (Total-Collapse Separation) -/
+
+/-- Two-point affine normalized distance: `(d - lo) / (hi - lo)`. -/
+def affine2pt (lo hi d : Rat) : Rat := (d - lo) / (hi - lo)
+
+theorem affine2pt_at_lo {lo hi : Rat} (_h : lo < hi) : affine2pt lo hi lo = 0 := by
+  simp only [affine2pt, Rat.div_def]
+  rw [show lo - lo = (0 : Rat) by grind, Rat.zero_mul]
+
+theorem affine2pt_at_hi {lo hi : Rat} (h : lo < hi) : affine2pt lo hi hi = 1 := by
+  simp only [affine2pt, Rat.div_def]
+  have hne : hi - lo ≠ 0 := by grind
+  exact Rat.mul_inv_cancel (hi - lo) hne
+
+theorem affine2pt_mono {lo hi d1 d2 : Rat} (hlt : lo < hi) (hd : d1 ≤ d2) :
+    affine2pt lo hi d1 ≤ affine2pt lo hi d2 := by
+  simp only [affine2pt]
+  have hpos : (0 : Rat) < hi - lo := by grind
+  exact div_le_div_of_nonneg_right (sub_le_sub_right_r hd) hpos
+
+theorem affine2pt_collapse_lt_zero {lo hi d : Rat} (hlt : lo < hi) (hd : d < lo) :
+    affine2pt lo hi d < 0 := by
+  simp only [affine2pt, Rat.div_def]
+  have hpos : (0 : Rat) < hi - lo := by grind
+  have hinv_nn : (0 : Rat) ≤ (hi - lo)⁻¹ := by
+    have : 0 < (1 : Rat) / (hi - lo) := div_pos_r (by decide) hpos
+    simp only [Rat.div_def, Rat.one_mul] at this
+    exact Rat.le_of_lt this
+  have hinv_pos : (0 : Rat) < (hi - lo)⁻¹ := by
+    have : 0 < (1 : Rat) / (hi - lo) := div_pos_r (by decide) hpos
+    simp only [Rat.div_def, Rat.one_mul] at this
+    exact this
+  have hmul_pos : 0 < (lo - d) * (hi - lo)⁻¹ := Rat.mul_pos (by grind) hinv_pos
+  have heq : (d - lo) * (hi - lo)⁻¹ = -((lo - d) * (hi - lo)⁻¹) := by grind
+  grind
+
 end SlideStack.Layer1Global

@@ -193,3 +193,77 @@ def test_all_four_defect_codes_and_strict_zero_tolerance():
     )
     assert strict["verdict"] == "WARN"
     assert strict["issue_codes"] == ["NUM_FORMULA_CONFLICT"]
+
+
+def test_unit_aliases_longest_match_and_tol_boundaries():
+    from fractions import Fraction
+    from slide_logic.layer1_numbers import UNIT_TABLE, parse_cell_quantity
+
+    # Verify exact base multipliers for commonly aliased units
+    assert UNIT_TABLE["円"] == ("JPY", Fraction(1))
+    assert UNIT_TABLE["か月"] == ("duration_month", Fraction(1))
+    assert UNIT_TABLE["月"] == ("duration_month", Fraction(1))
+    assert UNIT_TABLE["ポイント"] == ("pct_point", Fraction(1))
+
+    # Longest-match regex must parse "万円" before "円"
+    q = parse_cell_quantity("1,200万円")
+    assert q is not None and q[0] == "JPY" and q[1] == Fraction(12_000_000)
+
+    # Tolerance uses AND (both rel_err > rel_tol AND abs_err > abs_tol):
+    # 100 -> 100.5 has rel_err=0.5% (> 0.1%) but abs_err=0.5 (<= 1.0) -> MUST PASS!
+    small_abs_ok = audit_deck_numbers(
+        formulas=[
+            {
+                "kind": "reduction_pct",
+                "label": "small_abs_tol",
+                "before": {"value": 100, "unit": "ポイント"},
+                "after": {"value": 50, "unit": "ポイント"},
+                "stated": {"value": 50.5, "unit": "%"},
+            }
+        ],
+        formula_rel_tol=0.001,
+        formula_abs_tol=1.0,
+    )
+    assert small_abs_ok["verdict"] == "PASS"
+
+    # Exact zero-tol with identical values MUST PASS
+    zero_tol_eq = audit_deck_numbers(
+        metric_ledger=[
+            {"slide": "S1", "entity": "X", "metric": "期間", "period": "Q1", "value": 3, "unit": "か月"},
+            {"slide": "S2", "entity": "X", "metric": "期間", "period": "Q1", "value": 3, "unit": "月"},
+        ],
+        conflict_rel_tol=0.0,
+    )
+    assert zero_tol_eq["verdict"] == "PASS"
+
+    # Exact zero-tol on formulas with identical values MUST PASS
+    exact_zero_pass = audit_deck_numbers(
+        formulas=[
+            {
+                "kind": "reduction_pct",
+                "label": "exact_ok",
+                "before": {"value": 100, "unit": "円"},
+                "after": {"value": 40, "unit": "円"},
+                "stated": {"value": 60, "unit": "%"},
+            }
+        ],
+        formula_rel_tol=0.0,
+        formula_abs_tol=0.0,
+    )
+    assert exact_zero_pass["verdict"] == "PASS"
+
+    # Partial zero-tol: abs_tol=0.0, rel_tol=0.02 allows 1% relative error
+    partial_zero = audit_deck_numbers(
+        formulas=[
+            {
+                "kind": "reduction_pct",
+                "label": "partial_zero",
+                "before": {"value": 100, "unit": "円"},
+                "after": {"value": 40, "unit": "円"},
+                "stated": {"value": 60.5, "unit": "%"},
+            }
+        ],
+        formula_rel_tol=0.02,
+        formula_abs_tol=0.0,
+    )
+    assert partial_zero["verdict"] == "PASS"

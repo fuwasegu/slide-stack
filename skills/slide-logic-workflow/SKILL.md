@@ -8,7 +8,7 @@ description: >-
 
 # Slide Logic Workflow（全 8 スキル・3 階建て統合オーケストレーター）
 
-`slide-stack` MCP サーバー（全 22 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
+`slide-stack` MCP サーバー（全 23 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
 **発想 → 構成 → 根拠整備 → 2階 論証・欠損調査 → 1階 粒度 → 3階 コンパイル（SVG/HTML/PPTX）** を一気通貫で回す統合ガイドである。
 
 ## ルーティング表（ユーザーの現在地から最短ルートを選ぶ）
@@ -18,7 +18,7 @@ description: >-
 | 目的/手段の整理・アイデア出し・前提疑い | `slide-ideation` | → `./slide-work/01_ideation.md` |
 | デッキ構成・主張連鎖 `C1→C2→C3`・頁設計・時間/枚数配分 | `slide-outline-architect` | `01_ideation.md` → `02_outline.md`（`lint_outline`・必要時 `allocate_deck_budget`） |
 | 雑多メモを1項目1命題＋事実/仮説分離・用語同期 | `slide-evidence-framer` | → `./glossary.json`, `03_briefs/slide_XX.json` |
-| 主張を支えきれるか検証・足りない穴の逆算・多段連鎖監査 | `slide-argument-solver`（2階） | `03_briefs/slide_XX.json` 更新（`l2_result`）＋ `solve_deck_argument` |
+| 主張を支えきれるか検証・足りない穴の逆算・多段連鎖監査・最小修正集合 | `slide-argument-solver`（2階） | `03_briefs/slide_XX.json` 更新（`l2_result`）＋ `solve_deck_argument` ＋ `find_minimal_argument_fix` |
 | `Δσ(C)` 最大の欠損を狙い撃ちで調査 | `slide-gap-research` | `deficiencies` → `evaluate_argument_edits` 検証 |
 | 並列箇条書きの粒度（AU）・包含・重複整理 | `slide-logic-linter`（1階） | `03_briefs/slide_XX.json` 更新（`l1_result`） |
 | 論理検証済みブリーフから AST・SVG/HTML/PPTX 生成 | `slide-blueprint-designer`（3階） | → `04_ast/slide_XX.diagram.json`, `05_output/` |
@@ -46,7 +46,7 @@ description: >-
 ### Phase 2：2階 論証ソルバー ＆ 欠損駆動調査（`slide-argument-solver` ⇄ `slide-gap-research`）
 1. `solve_argument` を実行し、`audit_hints` を確認・必要なら `role_override` で再評価。
 2. `verdict == "FAIL"` の場合、架空値を捏造せず、`deficiencies` 上位の穴を `slide-gap-research` で調査するか、`evaluate_argument_edits` で「データ補完 vs 主張トーンダウン」を比較してユーザーに決定を委ねる。
-3. 結果を `03_briefs/slide_XX.json` の `l2_result` へ保存。複数スライドの主張連鎖が揃った段階で `solve_deck_argument`（既定 0 秒起動、`check_edge_semantics=True` で誤配線監査可）を実行し、循環・孤立・極性矛盾・仮説ロンダリングと大域ボトルネックを確認する。
+3. 結果を `03_briefs/slide_XX.json` の `l2_result` へ保存。複数スライドの主張連鎖が揃った段階で `solve_deck_argument`（既定 0 秒起動、`check_edge_semantics=True` で誤配線監査可）を実行し、循環・孤立・極性矛盾・仮説ロンダリングと大域ボトルネックを確認する。`FAIL` 時は `find_minimal_argument_fix`（0 秒起動・厳密 Branch-and-Bound）で最小コスト修正集合または `UNFIXABLE` を確定する。
 
 ### Phase 3：1階 横の幾何学 Linter（`slide-logic-linter`）
 1. 各スライド・階層の並列要素に対して `lint_slide`（または `lint_outline`）を実行。

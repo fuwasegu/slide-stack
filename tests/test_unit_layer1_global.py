@@ -141,3 +141,90 @@ def test_mcp_layer1_global_tool_wrappers():
     r4 = call("lint_matrix_axes", {"headers": ["案", "効果", "費用"], "rows": [["A", "高", "100万"], ["B", "中", "50万"]]})
     assert r4["shape"] == [2, 3]
     assert holder._l2 is None, "Layer 1 global tools must never load Layer 2"
+
+
+def test_2pt_calibrated_mece_total_collapse_and_deck_flow_guards():
+    from slide_logic.layer1_geometry import CAL_TOPIC_CLUSTERS, SlideLogicEngine
+
+    class _CalibratedStubEmbedder:
+        """Deterministic orthogonal-cluster embedder with clean cal_same < cal_cross."""
+
+        model_name = "STUB-CALIBRATED"
+
+        def __init__(self):
+            self.dim = 32
+            self._map: dict[str, int] = {}
+            for cid, (_, grp) in enumerate(CAL_TOPIC_CLUSTERS):
+                for s in grp:
+                    self._map[s] = cid
+
+        def token_count(self, text: str) -> int:
+            return max(1, len(text) // 2)
+
+        def encode_many(self, texts: list[str], batch_size: int = 32) -> np.ndarray:
+            out = np.zeros((len(texts), self.dim), dtype=np.float64)
+            for i, t in enumerate(texts):
+                if t in self._map:
+                    cid = self._map[t]
+                    # Shared anisotropic mean + cluster component + within-cluster variation
+                    # (cal_same ≈ 0.20, cal_cross ≈ 0.30, span ≈ 0.10, matching real embeddings)
+                    out[i, 0] = 0.85
+                    out[i, 1 + (cid % 8)] = 0.35
+                    idx_in = CAL_TOPIC_CLUSTERS[cid][1].index(t)
+                    out[i, 10 + idx_in] = 0.45
+                elif t.startswith("DUP"):
+                    out[i, 20] = 1.0
+                    out[i, 21 + (i % 3)] = 0.05
+                elif t.startswith("IND"):
+                    out[i, 24 + (i % 4)] = 1.0
+                elif t.startswith("FLOW_OPEN"):
+                    out[i, 28] = 1.0
+                elif t.startswith("FLOW_MID1"):
+                    out[i, 28] = 0.90
+                    out[i, 29] = 0.43
+                elif t.startswith("FLOW_NOISE"):
+                    out[i, 30] = 1.0
+                elif t.startswith("FLOW_CLOSE"):
+                    out[i, 28] = 0.99
+                    out[i, 31] = 0.10
+                else:
+                    h = sum(ord(c) for c in t) % 16
+                    out[i, h] = 1.0
+            norms = np.linalg.norm(out, axis=1, keepdims=True)
+            return out / np.where(norms > 1e-12, norms, 1.0)
+
+    # 1. DemoEmbedder gracefully disables 2pt checks when cal_cross - cal_same is not separated
+    demo_eng = SlideLogicEngine(DemoEmbedder())
+    demo_me = demo_eng.audit_mece_coverage("p", ["a", "b", "c"])
+    assert "calibrated_2pt" in demo_me["me"]
+    assert demo_me["me"]["collapse_level"] in ("OK", "REVIEW", "WARN")
+
+    # 2. Calibrated stub: Total-Collapse [DUP1, DUP2, DUP3] triggers WARN, independent [IND1, IND2, IND3] stays OK
+    cal_eng = SlideLogicEngine(_CalibratedStubEmbedder())
+    tc = cal_eng.audit_mece_coverage("p", ["DUP1", "DUP2", "DUP3"])
+    assert tc["me"]["calibrated_2pt"] is True
+    assert tc["me"]["total_collapse_detected"] is True
+    assert tc["me"]["level"] == "WARN"
+    assert "全面重複検知" in tc["summary"]
+
+    ind = cal_eng.audit_mece_coverage("p", ["IND1", "IND2", "IND3"])
+    assert ind["me"]["calibrated_2pt"] is True
+    assert ind["me"]["total_collapse_detected"] is False
+    assert ind["me"]["mean_dist_2pt"] > 0.0
+
+    # 3. Calibrated stub: step_dist_2pt catches off-topic jump in a 4-slide deck
+    fl_jump = cal_eng.lint_deck_flow(["FLOW_OPEN", "FLOW_MID1", "FLOW_NOISE", "FLOW_CLOSE"])
+    assert fl_jump["thresholds"]["calibrated_2pt"] is True
+    assert fl_jump["status"] == "WARN"
+    assert any(j["step_dist_2pt"] is not None and j["step_dist_2pt"] >= 1.60 for j in fl_jump["jumps"])
+
+    # 4. Bookend echo toggle (closing slide echoing opening slide)
+    echo_deck = ["FLOW_OPEN", "FLOW_MID1", "FLOW_NOISE", "FLOW_CLOSE"]
+    fl_allow = cal_eng.lint_deck_flow(echo_deck, allow_bookend_echo=True)
+    fl_strict = cal_eng.lint_deck_flow(echo_deck, allow_bookend_echo=False)
+    bt_allow = [b for b in fl_allow["backtracks"] if b["slide_index"] == 3 and b["returns_to_index"] == 0]
+    bt_strict = [b for b in fl_strict["backtracks"] if b["slide_index"] == 3 and b["returns_to_index"] == 0]
+    if bt_allow:
+        assert bt_allow[0]["bookend_echo"] is True and bt_allow[0]["level"] == "OK"
+    if bt_strict:
+        assert bt_strict[0]["bookend_echo"] is False

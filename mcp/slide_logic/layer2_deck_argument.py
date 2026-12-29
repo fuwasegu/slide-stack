@@ -23,47 +23,12 @@ from typing import Any
 
 import numpy as np
 
+from slide_logic.layer1_geometry import CAL_TOPIC_CLUSTERS as CAL_EDGE_CLUSTERS
 from slide_logic.layer2_argument import EVIDENCE_BASE_TAU
 
 PASS_THRESHOLD = 0.70
 EDGE_REVIEW_THRESHOLD = 1.00
 EDGE_WARN_THRESHOLD = 1.384
-
-# Generic disjoint topic clusters used purely for 2-point affine distance calibration.
-CAL_EDGE_CLUSTERS: list[tuple[str, list[str]]] = [
-    ("ソフトウェア品質", [
-        "回帰テストの自動化率を高めてリリース前の不具合流出を抑える",
-        "単体テストカバレッジとCI実行時間を毎週トラッキングし品質を安定させる",
-    ]),
-    ("購買交渉", [
-        "主要部材の複数社相見積もりを徹底し仕入れ単価の交渉余地を確保する",
-        "年間ボリュームコミット契約を結ぶことでサプライヤーから割引条件を引き出す",
-    ]),
-    ("広報PR", [
-        "新製品発表に合わせてメディア向けプレスリリースと記者説明会を準備する",
-        "業界紙の取材露出とSNSでの記事シェア数を月次で集計して認知度を測る",
-    ]),
-    ("財務資金繰り", [
-        "売掛金回収サイトの見直しにより月末時点の運転資金バッファを厚くする",
-        "四半期ごとのキャッシュフロー予測を更新し銀行融資枠の必要額を把握する",
-    ]),
-    ("店舗接客", [
-        "レジ待ち時間帯の応援シフトを組んで来店客の会計ストレスを軽減する",
-        "商品案内スクリプトのロールプレイ研修を実施し接客満足度を高める",
-    ]),
-    ("法務契約", [
-        "標準NDAと業務委託契約書のひな形を改定し法務レビュー日数を短縮する",
-        "損害賠償上限条項のチェックリストを営業担当者へ展開し契約リスクを防ぐ",
-    ]),
-    ("研究開発", [
-        "試作品の耐久性評価試験を加速し次期モデルの設計変更を早期に判断する",
-        "実験データの記録形式を統一して特許出願に必要な技術証拠を蓄積する",
-    ]),
-    ("人材育成", [
-        "新卒社員向けに3か月間のメンター制度を導入し早期離職を防止する",
-        "管理職向けの1on1面談ワークショップを開催してフィードバック力を底上げする",
-    ]),
-]
 
 
 def _noisy_or(values: list[float]) -> float:

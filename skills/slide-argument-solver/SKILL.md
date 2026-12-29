@@ -12,7 +12,7 @@ description: >-
 # Slide Argument Solver（2階：縦の論証構造ソルバー ＆ 欠損逆算）
 
 このスキルは、LLM の「今ある材料だけでそれっぽいスライドを捏造する」癖を封印し、
-決定論的な数理エンジン（`slide-stack` MCP の 2階ツール群：`solve_argument` / `evaluate_argument_edits` / `export_argument_map` / `solve_deck_argument`）と
+決定論的な数理エンジン（`slide-stack` MCP の 2階ツール群：`solve_argument` / `evaluate_argument_edits` / `export_argument_map` / `solve_deck_argument` / `find_minimal_argument_fix`）と
 人間との対話によって、**主張を支えきれる最適な論証構造**と**足りない材料の優先順位**を導き出すための操縦マニュアルである。
 
 ## 入力抽出の方針（パーサーは基本 AI 任せ）
@@ -78,4 +78,5 @@ description: >-
    - 構造パラドックス：`CIRCULAR_ARGUMENT`（循環論法）、`DISCONNECTED_ARGUMENT`（孤立スライド）、`SIGN_CONFLICT_PATH`（正負経路の極性矛盾）、`EPISTEMIC_LAUNDERING`（多段仮説ロンダリング防止：仮説のみでは任意段数でも `σ ≤ 0.65 < 0.70`）
    - 中心化双極伝播（`Δ = 2σ - 1`）：棄却された前提スライドが下流を押し上げることを防ぎ、大域的反事実ボトルネック（`global_delta_sigma`）順に補強すべきスライドを特定する。
    - `check_edge_semantics=True` を指定すると、2 点アフィン較正済み距離（`edge_dist_2pt`）で無関係スライド間の誤配線も検出できる（Layer 1 埋め込みのみロード）。
+   - `solve_deck_argument` が `FAIL` だった場合は、**`find_minimal_argument_fix`**（0 秒起動・厳密 Branch-and-Bound）を呼び出し、最小コスト・最小手数で `PASS` へ反転させる修正集合（`OPTIMAL`）を算出する。構造矛盾なら `STRUCTURALLY_BLOCKED`、全修正しても到達不能／予算不足なら `UNFIXABLE` を厳密に返すため、架空データを捏造せず主張キャリブレーションへ切り替えられる。
 6. 論証が固まったスライドの箇条書き粒度をさらに整える場合は **`slide-logic-linter`** へ、最終的なレイアウト AST・SVG/PPTX コンパイルへ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。

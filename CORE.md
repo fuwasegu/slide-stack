@@ -69,7 +69,7 @@
 |---|---|---|
 | **Layer 3（6 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動** |
 | **Layer 1（12 ツール）** | `Harrier 0.6B` のみ（`audit_deck_numbers` は 0 秒起動） | Layer 2 の LLM センサーをロードしない |
-| **Layer 2（4 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` は既定 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード |
+| **Layer 2（5 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` 既定・`find_minimal_argument_fix` は 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード。`find_minimal_argument_fix` は符号付き到達可能性と極性単調性に基づく厳密 Branch-and-Bound で最小コスト修正集合（または `UNFIXABLE` / `STRUCTURALLY_BLOCKED`）を 0 秒で算出 |
 
 ---
 

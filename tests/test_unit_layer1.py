@@ -180,6 +180,23 @@ def test_lint_slide_branches_and_errors():
         eng.evaluate_rewrites("親", ["a", "b"], 5, ["c"], {})
 
 
+def test_outline_nesting_depth_span_and_scan_bounds():
+    eng = SlideLogicEngine(DemoEmbedder())
+    # Deeply nested markdown outline with heading levels and bullet stacks
+    md = "# 親方針\n## 中分類A\n- 施策1\n  - 詳細1\n  - 詳細2\n- 施策2\n## 中分類B\n- 施策3\n- 施策4\n"
+    out = eng.lint_outline(md, {})
+    assert out["summary"]["total_parent_nodes"] >= 3
+    for node in out["results"]:
+        if "depth_span_au" in node:
+            assert node["depth_span_au"] >= 0.0
+
+    # Short 1-char token and overly long >16-char token should be filtered by scan_terms
+    sc = eng.scan_terms(["A", "超長文すぎる未知の専門用語文字列テストケースです", "CRM連携確認"], glossary={})
+    cand_terms = {c["term"] for c in sc.get("unknown_candidates", []) + sc.get("polysemous_candidates", [])}
+    assert "A" not in cand_terms
+    assert "超長文すぎる未知の専門用語文字列テストケースです" not in cand_terms
+
+
 def test_all_7_layer1_mcp_tools(tmp_path: Path):
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)

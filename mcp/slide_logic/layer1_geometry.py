@@ -89,6 +89,42 @@ STOP_WORDS: set[str] = {
     "作成", "洗い出し", "講座",
 }
 
+# Generic disjoint topic clusters used purely for 2-point affine distance calibration.
+CAL_TOPIC_CLUSTERS: list[tuple[str, list[str]]] = [
+    ("ソフトウェア品質", [
+        "回帰テストの自動化率を高めてリリース前の不具合流出を抑える",
+        "単体テストカバレッジとCI実行時間を毎週トラッキングし品質を安定させる",
+    ]),
+    ("購買交渉", [
+        "主要部材の複数社相見積もりを徹底し仕入れ単価の交渉余地を確保する",
+        "年間ボリュームコミット契約を結ぶことでサプライヤーから割引条件を引き出す",
+    ]),
+    ("広報PR", [
+        "新製品発表に合わせてメディア向けプレスリリースと記者説明会を準備する",
+        "業界紙の取材露出とSNSでの記事シェア数を月次で集計して認知度を測る",
+    ]),
+    ("財務資金繰り", [
+        "売掛金回収サイトの見直しにより月末時点の運転資金バッファを厚くする",
+        "四半期ごとのキャッシュフロー予測を更新し銀行融資枠の必要額を把握する",
+    ]),
+    ("店舗接客", [
+        "レジ待ち時間帯の応援シフトを組んで来店客の会計ストレスを軽減する",
+        "商品案内スクリプトのロールプレイ研修を実施し接客満足度を高める",
+    ]),
+    ("法務契約", [
+        "標準NDAと業務委託契約書のひな形を改定し法務レビュー日数を短縮する",
+        "損害賠償上限条項のチェックリストを営業担当者へ展開し契約リスクを防ぐ",
+    ]),
+    ("研究開発", [
+        "試作品の耐久性評価試験を加速し次期モデルの設計変更を早期に判断する",
+        "実験データの記録形式を統一して特許出願に必要な技術証拠を蓄積する",
+    ]),
+    ("人材育成", [
+        "新卒社員向けに3か月間のメンター制度を導入し早期離職を防止する",
+        "管理職向けの1on1面談ワークショップを開催してフィードバック力を底上げする",
+    ]),
+]
+
 
 # Shared Layer 2 Pillar Anchor definitions (used by SlideLogicEngine for independent Harrier audit)
 SCHEMES: dict[str, dict[str, Any]] = {
@@ -1323,6 +1359,45 @@ class SlideLogicEngine:
             "summary": summary,
         }
 
+    @staticmethod
+    def _max_severity(*levels: str) -> str:
+        order = {"OK": 0, "INFO": 0, "REVIEW": 1, "WARN": 2}
+        best = "OK"
+        for lv in levels:
+            if order.get(lv, 0) > order.get(best, 0):
+                best = lv
+        return best
+
+    def _get_or_build_2pt_cal(self) -> tuple[float, float, bool]:
+        """Compute and cache 2-point affine distance calibration `(cal_same, cal_cross, is_calibrated)`."""
+        cached = getattr(self, "_topic_2pt_cal", None)
+        if cached is not None:
+            return cached
+        sents: list[str] = []
+        cids: list[int] = []
+        for cid, (_, group) in enumerate(CAL_TOPIC_CLUSTERS):
+            for s in group:
+                sents.append(s)
+                cids.append(cid)
+        vecs = np.asarray(self.embedder.encode_many(sents), dtype=np.float64)
+        norms = np.linalg.norm(vecs, axis=1, keepdims=True)
+        vecs = vecs / np.where(norms > 1e-12, norms, 1.0)
+        same_d: list[float] = []
+        cross_d: list[float] = []
+        for i in range(len(sents)):
+            for j in range(i + 1, len(sents)):
+                dij = max(0.0, float(1.0 - np.dot(vecs[i], vecs[j])))
+                if cids[i] == cids[j]:
+                    same_d.append(dij)
+                else:
+                    cross_d.append(dij)
+        cal_same = float(np.median(same_d))
+        cal_cross = float(np.median(cross_d))
+        is_cal = (cal_cross - cal_same) > 0.01
+        res = (cal_same, cal_cross, is_cal)
+        setattr(self, "_topic_2pt_cal", res)
+        return res
+
     def audit_mece_coverage(
         self,
         parent: str,
@@ -1330,8 +1405,10 @@ class SlideLogicEngine:
         ref_aspects: list[str] | None = None,
         glossary: dict[str, str] | None = None,
         use_glossary: bool = True,
+        collapse_warn_2pt: float = -1.10,
+        collapse_review_2pt: float = -0.90,
     ) -> dict[str, Any]:
-        """Audit MECE independence (un-renormalized centered Gram effective rank) and coverage gaps."""
+        """Audit MECE independence (centered Gram effective rank + 2-point affine collapse check) and coverage gaps."""
         clean_items = [str(x).strip() for x in items if str(x).strip()]
         k = len(clean_items)
         if k < 2:
@@ -1340,13 +1417,23 @@ class SlideLogicEngine:
                 "parent": parent,
                 "status": "OK",
                 "item_count": k,
-                "me": {"effective_rank": float(k), "effective_rank_ratio": 1.0, "level": "OK"},
+                "me": {
+                    "effective_rank": float(k),
+                    "effective_rank_ratio": 1.0,
+                    "calibrated_2pt": False,
+                    "mean_dist_2pt": None,
+                    "collapse_level": "OK",
+                    "total_collapse_detected": False,
+                    "level": "OK",
+                },
                 "ce": {"available": False, "level": "INFO", "aspect_gaps": []},
                 "summary": "2項目未満のため MECE 監査をスキップしました。",
             }
 
         vecs = self._encode_matrix(clean_items, glossary, use_glossary)
-        # Un-renormalized centered covariance Gram matrix (preserves variance collapse of near-duplicates)
+        item_dists = np.maximum(0.0, 1.0 - vecs @ vecs.T)
+        tri = item_dists[np.triu_indices(k, k=1)]
+        # Un-renormalized centered covariance Gram matrix (detects partial duplicate collapse)
         vc = vecs - np.mean(vecs, axis=0, keepdims=True)
         evals = np.maximum(np.linalg.eigvalsh(vc @ vc.T), 0.0)
         total_var = float(np.sum(evals))
@@ -1358,13 +1445,27 @@ class SlideLogicEngine:
         else:
             eff_rank = 0.0
             eff_ratio = 0.0
-        me_level = self._severity_tier(eff_ratio, warn_th=0.960, review_th=0.970, higher_is_bad=False)
+        r_eff_level = self._severity_tier(eff_ratio, warn_th=0.960, review_th=0.970, higher_is_bad=False)
+
+        # 2-point affine total-collapse check (catches uniform paraphrase collapse [A, A', A''])
+        cal_same, cal_cross, is_cal = self._get_or_build_2pt_cal()
+        if is_cal and len(tri) > 0:
+            mean_pair_dist = float(np.mean(tri))
+            mean_dist_2pt: float | None = (mean_pair_dist - cal_same) / max(cal_cross - cal_same, 1e-6)
+            collapse_level = self._severity_tier(
+                mean_dist_2pt,
+                warn_th=float(collapse_warn_2pt),
+                review_th=float(collapse_review_2pt),
+                higher_is_bad=False,
+            )
+        else:
+            mean_dist_2pt = None
+            collapse_level = "OK"
+        me_level = self._max_severity(r_eff_level, collapse_level)
 
         clean_refs = [str(r).strip() for r in (ref_aspects or []) if str(r).strip()]
         if clean_refs:
             ref_vecs = self._encode_matrix(clean_refs, glossary, use_glossary)
-            item_dists = np.maximum(0.0, 1.0 - vecs @ vecs.T)
-            tri = item_dists[np.triu_indices(k, k=1)]
             med_item_d = max(float(np.median(tri)), 1e-6)
             min_d = np.min(np.maximum(0.0, 1.0 - ref_vecs @ vecs.T), axis=1)
             cov_mean_ratio = float(np.mean(min_d)) / med_item_d
@@ -1401,6 +1502,8 @@ class SlideLogicEngine:
         levels = [me_level] + ([ce_info["level"]] if ce_info["available"] else [])
         status = "WARN" if "WARN" in levels else ("REVIEW" if "REVIEW" in levels else "OK")
         parts = [f"ME(独立性)={me_level} (r_eff比={eff_ratio:.3f})"]
+        if collapse_level != "OK" and mean_dist_2pt is not None:
+            parts.append(f"全面重複検知={collapse_level} (mean_dist_2pt={mean_dist_2pt:.3f})")
         if ce_info["available"]:
             top_gap = ce_info["aspect_gaps"][0]["aspect"]
             parts.append(f"CE(網羅性)={ce_info['level']} (被覆比={ce_info['cov_mean_ratio']:.3f}, 最遠観点=『{top_gap}』)")
@@ -1412,6 +1515,8 @@ class SlideLogicEngine:
             "thresholds": {
                 "me_warn_erank_ratio": 0.960,
                 "me_review_erank_ratio": 0.970,
+                "me_collapse_warn_2pt": float(collapse_warn_2pt),
+                "me_collapse_review_2pt": float(collapse_review_2pt),
                 "ce_warn_cov_ratio": 1.05,
                 "ce_review_cov_ratio": 0.95,
             },
@@ -1419,6 +1524,10 @@ class SlideLogicEngine:
                 "effective_rank": round(eff_rank, 3),
                 "max_centered_rank": max(k - 1, 1),
                 "effective_rank_ratio": round(eff_ratio, 3),
+                "calibrated_2pt": is_cal,
+                "mean_dist_2pt": round(mean_dist_2pt, 4) if mean_dist_2pt is not None else None,
+                "collapse_level": collapse_level,
+                "total_collapse_detected": collapse_level == "WARN",
                 "level": me_level,
             },
             "ce": ce_info,
@@ -1430,6 +1539,9 @@ class SlideLogicEngine:
         slides: list[str],
         glossary: dict[str, str] | None = None,
         use_glossary: bool = True,
+        step_jump_warn_2pt: float = 1.60,
+        step_jump_review_2pt: float = 1.40,
+        allow_bookend_echo: bool = True,
     ) -> dict[str, Any]:
         """Audit deck-level trajectory: jumps, local detours, cross-slide redundancy, and backtracks."""
         clean_slides = [str(s).strip() for s in slides if str(s).strip()]
@@ -1457,21 +1569,36 @@ class SlideLogicEngine:
         disp = float(np.linalg.norm(vecs[-1] - vecs[0]))
         tortuosity = path_len / max(disp, 1e-9)
 
-        # Jump ratio relative to Q25 step distance (resists median inflation on short decks)
+        # Jump ratio relative to Q25 step distance + 2-point affine step distance (cross-model calibrated)
+        cal_same, cal_cross, is_cal = self._get_or_build_2pt_cal()
         step_dists = np.array([dist_raw[i, i + 1] for i in range(t_len - 1)], dtype=np.float64)
         q25_step = max(float(np.percentile(step_dists, 25)), 1e-6)
         jump_ratios = step_dists / q25_step
-        jumps = [
-            {
-                "from_index": i,
-                "to_index": i + 1,
-                "jump_ratio_q25": round(float(jump_ratios[i]), 3),
-                "step_dist": round(float(step_dists[i]), 4),
-                "level": self._severity_tier(float(jump_ratios[i]), warn_th=1.55, review_th=1.38, higher_is_bad=True),
-                "texts": [clean_slides[i], clean_slides[i + 1]],
-            }
-            for i in np.argsort(-jump_ratios, kind="mergesort").tolist()
-        ]
+        jumps = []
+        for i in range(t_len - 1):
+            sd = float(step_dists[i])
+            jr = float(jump_ratios[i])
+            q25_lvl = self._severity_tier(jr, warn_th=1.55, review_th=1.38, higher_is_bad=True)
+            if is_cal:
+                s2pt: float | None = (sd - cal_same) / max(cal_cross - cal_same, 1e-6)
+                s2pt_lvl = self._severity_tier(
+                    s2pt, warn_th=float(step_jump_warn_2pt), review_th=float(step_jump_review_2pt), higher_is_bad=True
+                )
+            else:
+                s2pt = None
+                s2pt_lvl = "OK"
+            jumps.append(
+                {
+                    "from_index": i,
+                    "to_index": i + 1,
+                    "jump_ratio_q25": round(jr, 3),
+                    "step_dist": round(sd, 4),
+                    "step_dist_2pt": round(s2pt, 4) if s2pt is not None else None,
+                    "level": self._max_severity(q25_lvl, s2pt_lvl),
+                    "texts": [clean_slides[i], clean_slides[i + 1]],
+                }
+            )
+        jumps.sort(key=lambda x: (-(2 if x["level"] == "WARN" else (1 if x["level"] == "REVIEW" else 0)), -x["jump_ratio_q25"], -(x["step_dist_2pt"] or 0.0)))
 
         # Local geometric detour ratio (pinpoints an off-topic inserted slide)
         local_detours = []
@@ -1506,19 +1633,21 @@ class SlideLogicEngine:
         redundancies.sort(key=lambda x: -x["sim_cent"])
         warn_red_targets = {r["pair"][1] for r in redundancies if r["level"] == "WARN"}
 
-        # Tier 2: Story backtrack (mutually exclusive with Tier 1 WARN target slides)
+        # Tier 2: Story backtrack (mutually exclusive with Tier 1 WARN target slides; optional bookend echo exemption)
         backtracks = []
         for i in range(2, t_len):
             if i in warn_red_targets:
                 continue
             best_s = int(np.argmax(sim_cent[i, : i - 1]))
             exc = float(sim_cent[i, best_s] - sim_cent[i, i - 1])
-            lvl = self._severity_tier(exc, warn_th=0.40, review_th=0.30, higher_is_bad=True)
+            is_bookend = bool(allow_bookend_echo and i == t_len - 1 and best_s == 0)
+            lvl = "OK" if is_bookend else self._severity_tier(exc, warn_th=0.40, review_th=0.30, higher_is_bad=True)
             backtracks.append(
                 {
                     "slide_index": i,
                     "returns_to_index": best_s,
                     "return_excess_cent": round(exc, 3),
+                    "bookend_echo": is_bookend,
                     "level": lvl,
                     "text": clean_slides[i],
                     "target_text": clean_slides[best_s],
@@ -1551,6 +1680,10 @@ class SlideLogicEngine:
             "thresholds": {
                 "jump_warn_q25": 1.55,
                 "jump_review_q25": 1.38,
+                "step_jump_warn_2pt": float(step_jump_warn_2pt),
+                "step_jump_review_2pt": float(step_jump_review_2pt),
+                "allow_bookend_echo": bool(allow_bookend_echo),
+                "calibrated_2pt": is_cal,
                 "detour_warn": 1.50,
                 "detour_review": 1.35,
                 "redundancy_warn_sim_cent": 0.24,

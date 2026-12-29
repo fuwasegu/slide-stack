@@ -252,3 +252,40 @@ def test_optional_edge_semantics_and_invalid_inputs():
     res2 = solve_deck_argument(slides, edges, "S2", check_edge_semantics=True, layer1_engine=l1)
     assert getattr(l1, "_deck_edge_cal") == cal_first
     assert res2["edge_semantics"]["edge_audits"] == res1["edge_semantics"]["edge_audits"]
+
+
+def test_exact_boundary_neutrality_and_dangling_edges():
+    from slide_logic.layer2_deck_argument import _dfquad_raw, run_deck_dfquad
+
+    # Exact s == a preserves tau exactly
+    assert _dfquad_raw(0.30, 0.50, 0.50) == 0.30
+    assert _dfquad_raw(0.70, 0.25, 0.25) == 0.70
+
+    # Neutral attacking slide (sigma == 0.50 -> delta == 0.0) contributes zero attack
+    res_neutral = run_deck_dfquad(
+        slides=[
+            {"id": "ATK", "claim": "中立", "tau": 0.50, "items": []},
+            {"id": "TGT", "claim": "結論", "tau": 0.50, "items": [{"id": "s1", "evidence_type": "quantitative", "role": "support", "weight": 0.8}]},
+        ],
+        edges=[
+            {"src": "ATK", "dst": "TGT", "kind": "attack", "weight": 0.99},
+            {"src": "GHOST", "dst": "TGT", "kind": "support", "weight": 0.99},
+            {"src": "TGT", "dst": "GHOST", "kind": "support", "weight": 0.99},
+        ],
+        target_slide_id="TGT",
+    )
+    no_atk = run_deck_dfquad(
+        slides=[{"id": "TGT", "claim": "結論", "tau": 0.50, "items": [{"id": "s1", "evidence_type": "quantitative", "role": "support", "weight": 0.8}]}],
+        edges=[],
+        target_slide_id="TGT",
+    )
+    assert res_neutral["sigma_target"] == no_atk["sigma_target"]
+
+    # Exact laundering boundary: raw_t >= pass_threshold and sigma_t == pass_threshold is NOT laundering
+    exact_pass = run_deck_dfquad(
+        slides=[{"id": "T", "claim": "c", "tau": 0.50, "items": [{"id": "s1", "evidence_type": "quantitative", "role": "support", "weight": 0.8}]}],
+        edges=[],
+        target_slide_id="T",
+        pass_threshold=no_atk["sigma_target"],
+    )
+    assert exact_pass["laundering_detected"] is False

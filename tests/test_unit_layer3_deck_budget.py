@@ -93,3 +93,28 @@ def test_infeasible_and_edge_cases():
     assert largest_remainder_allocate([], 100) == {}
     scaled = largest_remainder_allocate([{"id": "A", "est_sec": 70}, {"id": "B", "est_sec": 50}], 100)
     assert sum(scaled.values()) == 100
+
+
+def test_budget_exact_boundaries_and_zero_est():
+    # Exact equality mand_time == time_cap and mand_count == slide_cap MUST be OPTIMAL
+    exact = allocate_deck_budget(
+        [
+            {"id": "M1", "est_sec": 60, "value": 10.0, "mandatory": True},
+            {"id": "M2", "est_sec": 40, "value": 15.0, "mandatory": True},
+        ],
+        time_budget_sec=100,
+        max_slides=2,
+    )
+    assert exact["status"] == "OPTIMAL"
+    assert exact["total_est_sec"] == 100
+    assert exact["total_allocated_sec"] == 100
+    assert exact["total_value"] == 25.0
+
+    # Zero-second slide + slack distribution + negative budget guard
+    assert largest_remainder_allocate([{"id": "Z", "est_sec": 0, "value": 5.0}], -10) == {"Z": 0}
+    infeas = allocate_deck_budget([{"id": "M1", "est_sec": 120, "value": 10.0, "mandatory": True}], time_budget_sec=60)
+    assert infeas["total_est_sec"] == 0 and infeas["total_value"] == 0.0 and infeas["total_allocated_sec"] == 0
+    neg_cap = allocate_deck_budget([{"id": "S1", "est_sec": 10, "value": 5.0}], time_budget_sec=-1)
+    assert neg_cap["status"] == "INFEASIBLE"
+    zero_cap = allocate_deck_budget([{"id": "S1", "est_sec": 0, "value": 5.0}], time_budget_sec=0)
+    assert zero_cap["status"] == "INFEASIBLE"

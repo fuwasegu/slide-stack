@@ -91,3 +91,24 @@ jobs:
             exit 1
           fi
           echo "CLEAN: zero sorry/axiom/admit"
+
+  mutation-tests:
+    name: AST mutation testing
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Run shadow AST mutation tests across all 13 modules
+        run: |
+          uv run --python 3.11 \
+            --with pytest \
+            --with python-pptx \
+            --with numpy \
+            --with 'mcp>=1.2.0,<2' \
+            python scripts/mutation_test.py --max-per-module 25 --workers 4 --min-score 38.0 --min-core-score 50.0 --show-survivors 5

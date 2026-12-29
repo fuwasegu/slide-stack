@@ -235,3 +235,118 @@ def test_render_all_remaining_primitives_and_overlays_to_svg_and_pptx(tmp_path: 
     assert len(res_v["layout_ir"]["root"]["connectors"]) == 1
     out_v = compile_slides([v_arrow], output_dir=str(tmp_path / "v_out"), formats=["svg", "pptx"], allow_fail=True)
     assert out_v["pptx_audit"]["table_count"] == 0
+
+
+def test_layer3_schema_priors_svg_and_pptx_invariants(tmp_path: Path):
+    import xml.etree.ElementTree as ET
+    from slide_logic import layer3_schema as sc
+    from slide_logic.layer3_priors import _has_attack_and_rebuttal, _has_three_tier_au_ladder, suggest_slide_topology
+    from slide_logic.layer3_render_pptx import _rgb
+    from slide_logic.layer3_render_svg import _esc, render_slide_svg
+
+    # Geometry constants & clamp_rect invariants
+    assert sc.BODY_W == sc.CANVAS_W - 2.0 * sc.MARGIN_X
+    assert sc.BODY_H == sc.CANVAS_H - sc.BODY_Y - 26.0
+    cb = sc.clamp_rect({"x": -50, "y": -10, "w": 2000, "h": 900})
+    assert cb["x"] == 0.0 and cb["y"] == 0.0 and cb["x"] + cb["w"] <= sc.CANVAS_W + 1e-6
+
+    # Text width & emphasis styles
+    assert sc.char_em_width(" ") < sc.char_em_width("W")
+    assert sc.emphasis_style("scope", sc.DEFAULT_THEME)["stroke"] != sc.emphasis_style("dim", sc.DEFAULT_THEME)["stroke"]
+    assert sc.emphasis_style("muted", sc.DEFAULT_THEME) == sc.emphasis_style("dim", sc.DEFAULT_THEME)
+
+    # Prior helper boundaries
+    assert _has_attack_and_rebuttal({"items": [{"role": "attack"}, {"role": "rebuttal"}]}) is True
+    assert _has_attack_and_rebuttal({"items": [{"role": "attack"}]}) is False
+    assert _has_three_tier_au_ladder({"spread_off_au": 0.45, "layers": [{}, {}, {}]}) is True
+    assert _has_three_tier_au_ladder({"spread_off_au": 0.44, "layers": [{}, {}, {}]}) is False
+    topo_tbd = suggest_slide_topology("contrast", l2_result={"verdict": "FAIL", "deficiencies": [{"type": "MISSING_PILLAR", "severity": "critical", "detail": "費用不足"}]})
+    assert topo_tbd["has_tbd_placeholders"] is True
+
+    # SVG escaping & well-formed XML + PPTX hex fallback
+    assert _esc('a"b<c>&') == "a&quot;b&lt;c&gt;&amp;"
+    assert _rgb("BAD") is not None
+    assert _rgb("#1E293B") != _rgb("#FFFFFF")
+
+    slide = {
+        "id": "svg_chk",
+        "title": 'A & B "Quote" Check',
+        "lead_message": "SVGのXML整形式とエスケープを検証する。",
+        "intent": {"primary_logic": "sequence", "page_role": "process"},
+        "body": {
+            "type": "Sequence",
+            "variant": "chevron",
+            "items": [
+                {"label": "Step 1", "detail": "調査 & 整理", "emphasis": "recommendation"},
+                {"label": "Step 2", "detail": "実装", "emphasis": "dim"},
+            ],
+        },
+        "overlays": [],
+    }
+    solved = lint_and_solve_slide(slide)
+    svg_txt = render_slide_svg(solved["layout_ir"], sc.DEFAULT_THEME)
+    root = ET.fromstring(svg_txt)
+    assert root.tag.endswith("svg")
+    assert "A &amp; B &quot;Quote&quot; Check" in svg_txt
+    out = compile_slides([slide], output_dir=str(tmp_path / "chk"), formats=["pptx"], allow_fail=True)
+    assert out["pptx_audit"]["passed"] is True
+
+    # Verify SVG geometry invariants: finite positive sizes & right-pointing chevron polygon
+    from slide_logic.layer3_render_svg import _svg_chevron_points
+    pts_str = _svg_chevron_points({"x": 100.0, "y": 200.0, "w": 160.0, "h": 40.0}, is_first=True, is_last=False)
+    pts = [tuple(map(float, pair.split(","))) for pair in pts_str.split()]
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    assert min(xs) == 100.0 and max(xs) == 260.0
+    assert min(ys) == 200.0 and max(ys) == 240.0
+    # Tip of non-last chevron reaches right edge at vertical midpoint
+    assert (260.0, 220.0) in pts
+
+    for el in root.iter():
+        tag = el.tag.split("}")[-1]
+        if tag == "rect":
+            w = float(el.attrib.get("width", "0"))
+            h = float(el.attrib.get("height", "0"))
+            x = float(el.attrib.get("x", "0"))
+            y = float(el.attrib.get("y", "0"))
+            assert w >= 0.0 and h >= 0.0
+            assert -1.0 <= x <= sc.CANVAS_W + 1.0
+            assert -1.0 <= y <= sc.CANVAS_H + 1.0
+
+    # Verify PPTX shapes stay within slide canvas bounds & distinct emphasis colors appear
+    from pptx import Presentation
+    prs = Presentation(out["pptx_path"])
+    assert len(prs.slides) == 1
+    sw, sh = prs.slide_width, prs.slide_height
+    fill_rgbs = set()
+    for shp in prs.slides[0].shapes:
+        assert shp.left >= -5000 and shp.top >= -5000
+        assert shp.left + shp.width <= sw + 5000
+        assert shp.top + shp.height <= sh + 5000
+        try:
+            if shp.fill.type is not None and shp.fill.fore_color and shp.fill.fore_color.rgb:
+                fill_rgbs.add(str(shp.fill.fore_color.rgb))
+        except Exception:
+            pass
+    assert len(fill_rgbs) >= 2
+
+    # Verify Split child boxes partition parent width without overlapping
+    sp_slide = {
+        "id": "sp_geom",
+        "title": "分割ジオメトリ検証",
+        "lead_message": "子要素ボックスの非重複と総幅整合性を検証する。",
+        "intent": {"primary_logic": "contrast", "page_role": "decision"},
+        "body": {
+            "type": "Split",
+            "direction": "horizontal",
+            "children": [
+                {"type": "Card", "title": "左", "lead": "説明L"},
+                {"type": "Card", "title": "右", "lead": "説明R"},
+            ],
+        },
+        "overlays": [],
+    }
+    sp_ir = lint_and_solve_slide(sp_slide)["layout_ir"]["root"]
+    c0, c1 = sp_ir["children"][0]["box"], sp_ir["children"][1]["box"]
+    assert c0["x"] + c0["w"] <= c1["x"] + 0.5
+    assert 0.0 <= c0["x"] and c1["x"] + c1["w"] <= sc.CANVAS_W + 0.5

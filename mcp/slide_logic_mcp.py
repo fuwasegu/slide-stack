@@ -12,16 +12,16 @@
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v0.4.0: 3-Layer Architecture — All 22 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.5.0: 3-Layer Architecture — All 23 Tools)
 
-1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー）・
+1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー）・
 3階（再帰的 Compositional Slide Compiler・Deck 視覚リズム監査・最適配分 DP）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
 
 3層独立 Lazy Load（厳守）:
-  - 3階ツール（15–20）、2階 `solve_deck_argument`（既定）、1階 `audit_deck_numbers`:
+  - 3階ツール（17–22）、2階 `solve_deck_argument`（既定）・`find_minimal_argument_fix`、1階 `audit_deck_numbers`:
     純粋決定論的アルゴリズムのみ。Harrier も Qwen も一切ロードせず 0 秒起動。
   - 1階ツール（1–11） : 初回呼出時のみ Harrier 0.6B をロード。
-  - 2階ツール（12–14）: 初回呼出時のみ Qwen3.5-2B をロード（--no-llm-sensor 時はロードしない）。
+  - 2階ツール（13–15）: 初回呼出時のみ Qwen3.5-2B をロード（--no-llm-sensor 時はロードしない）。
 
 提供する MCP ツール（全 14 種）:
   [Layer 1: 横の整合性・概念座標系]
@@ -85,6 +85,9 @@ from slide_logic.layer2_argument import (  # noqa: E402
 )
 from slide_logic.layer2_deck_argument import (  # noqa: E402
     solve_deck_argument as _l2_solve_deck_argument,
+)
+from slide_logic.layer2_fix_search import (  # noqa: E402
+    find_minimal_argument_fix as _l2_find_minimal_argument_fix,
 )
 from slide_logic.layer3_deck_budget import (  # noqa: E402
     allocate_deck_budget as _l3_allocate_deck_budget,
@@ -298,12 +301,20 @@ def build_mcp_server(holder: DualLazyEngineHolder):
         glossary_path: str | None = None,
         glossary: dict[str, str] | None = None,
         use_glossary: bool = True,
+        collapse_warn_2pt: float = -1.10,
+        collapse_review_2pt: float = -0.90,
     ) -> dict[str, Any]:
-        """[Layer 1] 中心化 Gram 行列の有効ランク比（ME 独立性）と参照観点の無次元被覆ギャップ比（CE 網羅性）を監査します。"""
+        """[Layer 1] 中心化 Gram 行列の有効ランク比＋2点アフィン全面重複検知（ME 独立性）と参照観点の無次元被覆ギャップ比（CE 網羅性）を監査します。"""
         eng = holder.get_layer1()
         g = load_glossary(glossary_path, glossary)
         return eng.audit_mece_coverage(
-            parent=parent, items=items, ref_aspects=ref_aspects, glossary=g, use_glossary=use_glossary
+            parent=parent,
+            items=items,
+            ref_aspects=ref_aspects,
+            glossary=g,
+            use_glossary=use_glossary,
+            collapse_warn_2pt=collapse_warn_2pt,
+            collapse_review_2pt=collapse_review_2pt,
         )
 
     @mcp.tool()
@@ -312,11 +323,21 @@ def build_mcp_server(holder: DualLazyEngineHolder):
         glossary_path: str | None = None,
         glossary: dict[str, str] | None = None,
         use_glossary: bool = True,
+        step_jump_warn_2pt: float = 1.60,
+        step_jump_review_2pt: float = 1.40,
+        allow_bookend_echo: bool = True,
     ) -> dict[str, Any]:
-        """[Layer 1] Deck 全体の主張軌跡から飛躍・局所逸脱・頁横断重複・逆戻り（2層排他）と蛇行度を診断します。"""
+        """[Layer 1] Deck 全体の主張軌跡から飛躍（Q25比＋2点アフィン距離）・局所逸脱・頁横断重複・逆戻り（2層排他・首尾呼応免除可）と蛇行度を診断します。"""
         eng = holder.get_layer1()
         g = load_glossary(glossary_path, glossary)
-        return eng.lint_deck_flow(slides=slides, glossary=g, use_glossary=use_glossary)
+        return eng.lint_deck_flow(
+            slides=slides,
+            glossary=g,
+            use_glossary=use_glossary,
+            step_jump_warn_2pt=step_jump_warn_2pt,
+            step_jump_review_2pt=step_jump_review_2pt,
+            allow_bookend_echo=allow_bookend_echo,
+        )
 
     @mcp.tool()
     def lint_matrix_axes(
@@ -460,6 +481,41 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             pass_threshold=pass_threshold,
             check_edge_semantics=check_edge_semantics,
             layer1_engine=l1_eng,
+        )
+
+    @mcp.tool()
+    def find_minimal_argument_fix(
+        slides: list[dict[str, Any]],
+        edges: list[dict[str, Any]],
+        target_slide_id: str,
+        pass_threshold: float = 0.70,
+        fix_costs: dict[str, int] | None = None,
+        cost_overrides: dict[str, int] | None = None,
+        max_cost: int | None = None,
+        max_fixes: int | None = None,
+        rebuttal_weight: float = 0.80,
+        support_weight: float = 0.80,
+        allow_qualitative_upgrade: bool = True,
+        allow_empty_slide_grounding: bool = True,
+        max_alternatives: int = 3,
+        max_search_nodes: int = 50_000,
+    ) -> dict[str, Any]:
+        """[Layer 2 / 0秒起動] 複数スライド QBAF DAG を FAIL → PASS へ反転させる最小コスト／最小手数の修正集合を厳密 Branch-and-Bound で算出します。構造矛盾は STRUCTURALLY_BLOCKED、到達不能は UNFIXABLE を厳密に返します。"""
+        return _l2_find_minimal_argument_fix(
+            slides=slides,
+            edges=edges,
+            target_slide_id=target_slide_id,
+            pass_threshold=pass_threshold,
+            fix_costs=fix_costs,
+            cost_overrides=cost_overrides,
+            max_cost=max_cost,
+            max_fixes=max_fixes,
+            rebuttal_weight=rebuttal_weight,
+            support_weight=support_weight,
+            allow_qualitative_upgrade=allow_qualitative_upgrade,
+            allow_empty_slide_grounding=allow_empty_slide_grounding,
+            max_alternatives=max_alternatives,
+            max_search_nodes=max_search_nodes,
         )
 
     # --- Layer 3 Tools (15-20: Pure Deterministic, Zero ML Model Load) ---
@@ -660,6 +716,24 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         )
         assert launder_res["verdict"] == "FAIL" and launder_res["sigma_target"] <= 0.6501
         assert launder_res["laundering_detected"] is True
+
+        # Exact minimal argument fix search (zero ML load)
+        fix_opt = _l2_find_minimal_argument_fix(
+            slides=[
+                {"id": "A", "claim": "試算", "items": [{"id": "ah", "evidence_type": "hypothesis", "role": "support", "weight": 0.90}]},
+                {"id": "T", "claim": "導入", "items": [{"id": "th", "evidence_type": "hypothesis", "role": "support", "weight": 0.72}, {"id": "ta", "evidence_type": "qualitative", "role": "attack", "weight": 0.45}]},
+            ],
+            edges=[{"src": "A", "dst": "T", "kind": "support", "weight": 0.92}],
+            target_slide_id="T",
+        )
+        assert fix_opt["status"] == "OPTIMAL" and fix_opt["total_cost"] == 1
+        assert _l2_solve_deck_argument(fix_opt["repaired_slides"], [{"src": "A", "dst": "T", "kind": "support", "weight": 0.92}], "T")["verdict"] == "PASS"
+        fix_cyc = _l2_find_minimal_argument_fix(
+            slides=[{"id": "A", "claim": "a", "items": []}, {"id": "B", "claim": "b", "items": []}],
+            edges=[{"src": "A", "dst": "B", "kind": "support", "weight": 0.8}, {"src": "B", "dst": "A", "kind": "support", "weight": 0.8}],
+            target_slide_id="B",
+        )
+        assert fix_cyc["status"] == "STRUCTURALLY_BLOCKED"
         assert holder._l1 is None and holder._l2 is None, "Layer 3 and pure Deck DAG must NEVER load Layer 1 or Layer 2!"
 
         # --- Layer 1 (Tools 1-7): must load _l1 only, NOT _l2 ---
@@ -779,11 +853,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 22 MCP tools (Layer 1: 12 + Layer 2: 4 + Layer 3: 6) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 23 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 6) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.4.0 (3-Layer, 22 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.5.0 (3-Layer, 23 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -824,7 +898,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.4.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.5.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 

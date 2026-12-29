@@ -11,7 +11,7 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_22_TOOLS = {
+EXPECTED_23_TOOLS = {
     # Layer 1 (12)
     "scan_unknown_terms",
     "get_glossary",
@@ -25,11 +25,12 @@ EXPECTED_22_TOOLS = {
     "lint_deck_flow",
     "lint_matrix_axes",
     "audit_deck_numbers",
-    # Layer 2 (4)
+    # Layer 2 (5)
     "solve_argument",
     "evaluate_argument_edits",
     "export_argument_map",
     "solve_deck_argument",
+    "find_minimal_argument_fix",
     # Layer 3 (6)
     "suggest_slide_topology",
     "lint_slide_layout",
@@ -51,12 +52,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_22_tools():
+def test_mcp_exposes_exact_23_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_22_TOOLS
+    assert names == EXPECTED_23_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 
@@ -112,6 +113,16 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
         "check_edge_semantics": False,
     })
     assert dag_res["verdict"] == "PASS"
+
+    fix_res = _call_tool_sync(mcp, "find_minimal_argument_fix", {
+        "slides": [
+            {"id": "S1", "claim": "試算", "items": [{"id": "h1", "evidence_type": "hypothesis", "role": "support", "weight": 0.9}]},
+            {"id": "S2", "claim": "結論", "items": [{"id": "h2", "evidence_type": "hypothesis", "role": "support", "weight": 0.72}, {"id": "a1", "evidence_type": "qualitative", "role": "attack", "weight": 0.45}]},
+        ],
+        "edges": [{"src": "S1", "dst": "S2", "kind": "support", "weight": 0.92}],
+        "target_slide_id": "S2",
+    })
+    assert fix_res["status"] == "OPTIMAL" and fix_res["total_cost"] == 1
 
     # CRITICAL ASSERTION: both Layer 1 and Layer 2 are STILL completely unloaded!
     assert holder._l1 is None, "Layer 3 and pure Deck DAG MUST NOT load Layer 1 Embedder!"

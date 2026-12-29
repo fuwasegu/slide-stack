@@ -124,3 +124,33 @@ def test_emphasis_overuse_and_risk_streak_detected():
     assert res["verdict"] == "WARN"
     assert any(i["code"] == "L3_DECK_EMPHASIS_OVERUSE" for i in res["issues"])
     assert res["metrics"]["risk_streak"] >= 3
+
+
+def test_rhythm_boundaries_single_slide_tiebreak_and_hierarchy_emphasis():
+    from slide_logic.layer3_deck_rhythm import count_slide_emphasis, max_consecutive_run
+
+    # Single slide & empty deck
+    assert max_consecutive_run([]) == (0, "", 0, 0)
+    assert max_consecutive_run(["Cards"]) == (1, "Cards", 0, 0)
+    # Tie-break keeps earliest run (start_idx=0, end_idx=1)
+    assert max_consecutive_run(["A", "A", "B", "B"]) == (2, "A", 0, 1)
+
+    single = lint_deck_visual_rhythm([_make_slide("only", "単枚", "enumeration", "detail", _parallel_cards("only"))])
+    assert single["verdict"] == "PASS"
+    assert single["monotony_breaker"]["needed"] is False
+    assert single["monotony_breaker"]["repaired"] is True
+
+    # Hierarchy emphasis counting
+    h_body = {
+        "type": "Hierarchy",
+        "levels": [
+            {"label": "戦略", "emphasis": "risk"},
+            {"label": "戦術", "emphasis": "none"},
+        ],
+    }
+    acc, risk, tot = count_slide_emphasis(h_body)
+    assert acc == 1 and risk == 1 and tot >= 2
+
+    # Empty body returns non-zero safe denominator
+    acc0, risk0, tot0 = count_slide_emphasis(None)
+    assert acc0 == 0 and risk0 == 0 and tot0 >= 1

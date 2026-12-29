@@ -152,3 +152,28 @@ def test_all_3_layer2_mcp_tools(tmp_path: Path):
     out_html = str(tmp_path / "l2.html")
     ex = _call_tool(mcp, "export_argument_map", {"claim": "導入すべき", "items": items, "output_path": out_html})
     assert Path(ex["output_path"]).exists()
+
+
+def test_dfquad_intermediate_support_and_bias_calibration():
+    from slide_logic.layer2_argument import run_dfquad
+
+    # Intermediate node receives support AND attack -> verify exact DF-QuAD formula
+    res = run_dfquad(
+        claim_tau=0.50,
+        nodes_tau={"mid": 0.40, "sup": 0.80, "att": 0.20},
+        sup_edges=[("sup", "mid", 0.50), ("mid", "CLAIM", 0.80)],
+        att_edges=[("att", "mid", 0.50)],
+        epistemic_ceiling=False,
+    )
+    s_mid = 0.50 * 0.80
+    a_mid = 0.50 * 0.20
+    expected_mid = 0.40 + (1.0 - 0.40) * (s_mid - a_mid)
+    assert abs(res["node_sigmas"]["mid"] - expected_mid) < 1e-3
+
+    # Verify demo LLM calibration centers prior bias around zero mean
+    holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
+    l2 = holder.get_layer2()
+    pb = l2.cal["prior_bias"]
+    assert len(pb) == 4
+    assert abs(sum(pb)) < 0.01
+    assert l2.cal["reb_span"] >= 0.25

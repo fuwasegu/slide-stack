@@ -146,11 +146,11 @@ def _skeleton_eval_matrix_vs_rec(tbd_sections: list[dict[str, str]]) -> dict[str
                 "col_emphasis": ["none", "dim", "recommendation"],
                 "rows": [
                     ["効果・ROI", {"mark": "△", "text": "限定的・部分改善"}, {"mark": "◎", "text": "高効果・KPI達成", "emphasis": "recommendation"}],
-                    ["初期コスト", {"mark": "○", "text": "低負荷だが停滞"}, {"mark": "○", "text": "対策後予算内適正", "emphasis": "recommendation"}],
+                    ["初期コスト", {"mark": "○", "text": "低負荷だが停滞"}, {"mark": "○", "text": "対策後予算内適正"}],
                     ["リスク統制", {"mark": "×", "text": "未対策・課題残存", "emphasis": "risk"}, {"mark": "◎", "text": "緩和策を事前組込", "emphasis": "recommendation"}],
-                    ["導入速度", {"mark": "○", "text": "現状維持"}, {"mark": "○", "text": "段階適用で早期開始", "emphasis": "recommendation"}],
-                    ["運用定着", {"mark": "△", "text": "属人化が継続"}, {"mark": "◎", "text": "週次レビューで定着", "emphasis": "recommendation"}],
-                    ["投資回収", {"mark": "—", "text": "対象外"}, {"mark": "◎", "text": "短期回収見込み", "emphasis": "recommendation"}],
+                    ["導入速度", {"mark": "○", "text": "現状維持"}, {"mark": "○", "text": "段階適用で早期開始"}],
+                    ["運用定着", {"mark": "△", "text": "属人化が継続"}, {"mark": "◎", "text": "週次レビューで定着"}],
+                    ["投資回収", {"mark": "—", "text": "対象外"}, {"mark": "◎", "text": "短期回収見込み"}],
                 ],
                 "footer_note": "※ 反証・懸念事項を対策反映後に再評価した結果",
             },
@@ -166,7 +166,7 @@ def _skeleton_eval_matrix_vs_rec(tbd_sections: list[dict[str, str]]) -> dict[str
                 "footer_bar": {
                     "label": "期待成果",
                     "text": "主要KPI目標の達成とリスク統制の両立を実現する。",
-                    "emphasis": "recommendation",
+                    "emphasis": "none",
                 },
             },
         ],
@@ -276,20 +276,20 @@ def _skeleton_timeline(tbd_sections: list[dict[str, str]]) -> dict[str, Any]:
         "lanes": [
             {
                 "label": "企画・要件",
-                "bars": [{"start_col": 0, "end_col": 1, "text": "現状分析・KPI定義", "emphasis": "primary"}],
+                "bars": [{"start_col": 0, "end_col": 1, "text": "現状分析・KPI定義", "emphasis": "none"}],
                 "milestones": [{"col": 1, "label": "要件凍結"}],
             },
             {
                 "label": "開発・検証",
                 "bars": [
                     {"start_col": 1, "end_col": 3, "text": "プロトタイプ構築・PoC", "emphasis": "recommendation"},
-                    {"start_col": 3, "end_col": 4, "text": "受入テスト", "emphasis": "scope"},
+                    {"start_col": 3, "end_col": 4, "text": "受入テスト", "emphasis": "none"},
                 ],
                 "milestones": [{"col": 4, "label": "Go/No-Go"}],
             },
             {
                 "label": "展開・定着",
-                "bars": [{"start_col": 4, "end_col": 5, "text": "段階展開・教育", "emphasis": "primary"}],
+                "bars": [{"start_col": 4, "end_col": 5, "text": "段階展開・教育", "emphasis": "none"}],
                 "milestones": [{"col": 5, "label": "本稼働"}],
             },
         ],
@@ -413,10 +413,10 @@ def _skeleton_parallel_cards(tbd_sections: list[dict[str, str]]) -> dict[str, An
             "title": t,
             "emphasis": e,
             "sections": [
-                {"heading": "背景・狙い", "detail": d, "metric": m, "emphasis": e},
+                {"heading": "背景・狙い", "detail": d, "metric": m, "emphasis": "none"},
                 {"heading": "具体施策", "detail": "主要関係者を巻き込み2ヶ月スパンで実行・定着を確認。"},
             ],
-            "footer_bar": {"label": "管理指標", "text": "月次KPIレビューで進捗を追跡", "emphasis": e},
+            "footer_bar": {"label": "管理指標", "text": "月次KPIレビューで進捗を追跡", "emphasis": "none"},
         })
     sk = {
         "id": "enum_split",
