@@ -168,7 +168,7 @@ def build_mcp_server(holder: DualLazyEngineHolder):
         ),
     )
 
-    # --- Layer 1 Tools (1-7) ---
+    # --- Layer 1 Tools (1-7, 15-18) ---
     @mcp.tool()
     def scan_unknown_terms(
         texts: list[str],
@@ -263,6 +263,60 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             "spread_off_au": res["spread_off_au"],
             "warning_count": len(res["warnings"]),
         }
+
+    @mcp.tool()
+    def rank_information_contribution(
+        items: list[str],
+        parent: str | None = None,
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 1] Facility Location LOO 相対寄与比で、削っても情報が落ちにくい冗長項目をランキングします。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.rank_information_contribution(items=items, parent=parent, glossary=g, use_glossary=use_glossary)
+
+    @mcp.tool()
+    def audit_mece_coverage(
+        parent: str,
+        items: list[str],
+        ref_aspects: list[str] | None = None,
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 1] 中心化 Gram 行列の有効ランク比（ME 独立性）と参照観点の無次元被覆ギャップ比（CE 網羅性）を監査します。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.audit_mece_coverage(
+            parent=parent, items=items, ref_aspects=ref_aspects, glossary=g, use_glossary=use_glossary
+        )
+
+    @mcp.tool()
+    def lint_deck_flow(
+        slides: list[str],
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 1] Deck 全体の主張軌跡から飛躍・局所逸脱・頁横断重複・逆戻り（2層排他）と蛇行度を診断します。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.lint_deck_flow(slides=slides, glossary=g, use_glossary=use_glossary)
+
+    @mcp.tool()
+    def lint_matrix_axes(
+        headers: list[str],
+        rows: list[list[str]],
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 1] 比較表の重複列軸・重複列除去後 Two-Way ANOVA ズレセル・列内 1 AU 粒度ブレを診断します。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.lint_matrix_axes(headers=headers, rows=rows, glossary=g, use_glossary=use_glossary)
 
     # --- Layer 2 Tools (8-10) ---
     @mcp.tool()
@@ -482,6 +536,15 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l1_html = Path(td) / "l1_map.html"
         l1_html.write_text(MAP_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(ls, ensure_ascii=False)), encoding="utf-8")
         assert l1_html.stat().st_size > 2000
+
+        ric = l1.rank_information_contribution(["顧客管理を一元化する", "売上予測精度を高める", "導入費用を圧縮する"], parent="CRM導入効果")
+        assert len(ric["ranking_low_to_high"]) == 3
+        mc = l1.audit_mece_coverage("CRM導入評価", ["入力負荷低減", "予測精度向上", "費用対効果"], ref_aspects=["操作性", "予測", "コスト", "セキュリティ"])
+        assert mc["ce"]["available"] is True and len(mc["ce"]["aspect_gaps"]) == 4
+        df = l1.lint_deck_flow(["現状課題が深刻", "原因は分断", "CRM導入で解決", "段階展開と効果検証"])
+        assert df["tortuosity"] >= 1.0 - 1e-6
+        mx = l1.lint_matrix_axes(["案", "効果", "費用"], [["A案", "改善", "100万"], ["B案", "向上", "200万"], ["C案", "短縮", "300万"]])
+        assert mx["anova_energy_balance_err"] < 1e-9
         assert holder._l2 is None, "Layer 1 must NOT load Layer 2!"
 
         # --- Layer 2 (Tools 8-10 + DF-QuAD Math Invariants) ---
@@ -543,11 +606,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 14 MCP tools (Layer 1: 7 + Layer 2: 3 + Layer 3: 4) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 18 MCP tools (Layer 1: 11 + Layer 2: 3 + Layer 3: 4) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v2.0 (3-Layer, 14 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.2.0 (3-Layer, 18 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -588,7 +651,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v2.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.2.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 

@@ -31,4 +31,5 @@ description: >-
 ## 実行手順
 1. 組み立て型を 1 つ選び、章・頁の `C1 → C2 → C3` 連鎖ドラフトを作成する。
 2. **`lint_outline(markdown_outline=..., glossary_path="./glossary.json")`** を実行し、`FAIL`（粒度の段差・包含混在）を解消して `PASS`（または合意済み `WARN`）を確認する。
-3. `./slide-work/02_outline.md` へ保存し、各頁の根拠整理（**`slide-evidence-framer`**）へ引き継ぐ。
+3. 各頁の `claim` 列に対して **`lint_deck_flow(slides=[...], glossary_path="./glossary.json")`** を実行し、飛躍・局所逸脱・頁横断重複・逆戻り候補があれば構成を見直す。
+4. `./slide-work/02_outline.md` へ保存し、各頁の根拠整理（**`slide-evidence-framer`**）へ引き継ぐ。

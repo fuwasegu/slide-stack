@@ -70,3 +70,12 @@ description: >-
 3. `./slide-work/03_briefs/slide_XX.json` が存在する場合は、最新の `lint_slide` 結果を `l1_result` フィールドへ保存する（3 階の `suggest_slide_topology` が AU ラダー自動ブーストに利用する）。
 4. ユーザーが視覚的な確認を望む場合、または項目数が多く構造変化が大きい場合は、`export_visual_map` で HTML を書き出してパスを案内する。
 5. レイアウト設計・SVG/PPTX コンパイルへ進む場合は **`slide-blueprint-designer`** へ引き継ぐ。
+
+## 補助ツール（大域・情報寄与・MECE・比較表）
+
+必要に応じて以下の無次元・決定論的ツール（`OK` / `REVIEW` / `WARN`）を併用する。
+
+- **`rank_information_contribution`**：文字量削減時に「削っても意味情報が落ちにくい項目」を Facility Location 相対寄与比でランキングし、対称な重複ペアは `duplicate_pairs` として人間へ選択を委ねる。
+- **`audit_mece_coverage`**：再正規化しない中心化 Gram 行列の有効ランク比（ME：言い換え水増し）と、参照観点 `ref_aspects` に対する被覆ギャップ比（CE：抜け漏れ Top-k 観点）を監査する。
+- **`lint_deck_flow`**：スライド全体の主張列に対し、飛躍比（`jump_ratio_q25`）・局所迂回比（`local_detours`）・頁横断重複・逆戻り（2層排他）・蛇行度を診断する。
+- **`lint_matrix_axes`**：3 階 `Matrix` を組む前に、重複列軸・重複列除去後 Two-Way ANOVA ズレセル・列内 1 AU 粒度ブレを事前検査する。

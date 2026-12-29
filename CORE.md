@@ -118,6 +118,17 @@ $$\text{depth}_{\text{AU}}(x_i \mid p) = \frac{(\mathbf{e}(x_i) - \mathbf{e}(p))
 
 親方向成分を除去した直交補空間 $\mathbf{v}_i^\perp$ に対し SVD 上位 2 主成分から角度（トピック方向）を求め、半径に OFF 空間の $\Delta_{\text{med}}$ を割り当てたポアンカレ風マップを生成する（`export_visual_map`）。また $\tilde{S}_{\text{ON}}$ 上の平均連結法（UPGMA）クラスタリングとシルエット係数最大化で推奨分割数 $k^*$ を提示し、既存項目だけでは上位見出しが成立しないクラスタへ `needs_new_umbrella_heading = true` を立てる。
 
+### 2.6 大域・構造解析ツール群（無次元比・スケール不変設計）
+
+単一親ノードの局所的粒度診断に加え、モデル間の埋め込み距離スケール差に影響されにくい無次元比（`OK` / `REVIEW` / `WARN`）による 4 つの決定論的ツールを備える。
+
+1. **`rank_information_contribution`（情報寄与度 $\Delta I$）**：非負類似度 $S_{ij} = \max(0, \mathrm{sim}(v_i, v_j))$ 上の Facility Location 目的関数 $F(T) = \sum_m \max_{i \in T} S_{im}$ による Leave-One-Out 限界寄与 $\Delta F_i = 1 - \max_{j \neq i} S_{ij}$ を中央値で正規化（$\tilde{\Delta F}_i = \Delta F_i / \operatorname{median}(\Delta F)$）。対称な言い換えペアは `duplicate_pairs` として束ね、残す一方を人間・エージェントに委ねる。
+2. **`audit_mece_coverage`（MECE 独立性・網羅性）**：
+   - **ME（独立性）**：再正規化しない中心化共分散 Gram 行列 $\tilde{G} = \tilde{V}\tilde{V}^\top$ の固有値分布からエントロピー有効ランク比 $r_{\mathrm{eff}} / \max(k - 1, 1)$ を算出し、言い換え水増しによる分散崩壊を検知。
+   - **CE（網羅性）**：参照観点集合 $Q$ に対する最小距離平均をスライド内項目間距離中央値で無次元化した被覆ギャップ比と、最も遠い欠落観点ランキングを返す。
+3. **`lint_deck_flow`（Deck 全体軌跡）**：各頁主張ベクトル列に対し、$Q_{25}$ 基準の隣接飛躍比 `jump_ratio_q25`、局所迂回比 `(D[i-1,i] + D[i,i+1]) / (2 * D[i-1,i+1])`（異話題挿入の特定）、蛇行度（三角不等式により $\ge 1$）、および 2 層排他分割（Tier 1: 中心化類似度による頁横断重複 `RED` / Tier 2: 重複除外後の逆戻り `BT`）を算出する。
+4. **`lint_matrix_axes`（比較表の構造整合性）**：列平均距離圧縮比で重複列軸を検知し、重複列を仮除外したうえで Two-Way ANOVA 二重中心化残差 $\varepsilon_{rc} = X_{rc} - \mu - \alpha_r - \beta_c$ のエネルギー集中比 $E_{rc} = \|\varepsilon_{rc}\|_2^2 / (\mathrm{SS}_{\mathrm{resid}} / RC')$（平均値 `1.0`）を算出する。併せて各列の 1 AU 抽象度幅で列内粒度ブレを検査する。
+
 ---
 
 ## 3. 2階（縦の論証構造）：QBAF / DF-QuAD と反事実欠損逆算

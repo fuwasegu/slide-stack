@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml/badge.svg)](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml)
 
-> **TDD for Slides** — 決定論的な 3 層数理エンジン（1階：Embedding 幾何学 Linter ／ 2階：DF-QuAD 論証ソルバー ／ 3階：再帰的 Compositional Slide Compiler）と **全 8 Agent Skills・全 14 MCP ツール** で、企画発想・構成設計・論証検証・欠損調査・粒度整備から高密度な **SVG / HTML / 編集可能ネイティブ PPTX** まで一気通貫で構築するオープンソースのツールキットです。
+> **TDD for Slides** — 決定論的な 3 層数理エンジン（1階：Embedding 幾何学 Linter & 大域構造監査 ／ 2階：DF-QuAD 論証ソルバー ／ 3階：再帰的 Compositional Slide Compiler）と **全 8 Agent Skills・全 18 MCP ツール** で、企画発想・構成設計・論証検証・欠損調査・粒度/MECE/流れ整備から高密度な **SVG / HTML / 編集可能ネイティブ PPTX** まで一気通貫で構築するオープンソースのツールキットです。
 
 数理モデル・アルゴリズム・制約条件の詳細仕様は [CORE.md](CORE.md) を参照してください。
 
@@ -19,22 +19,22 @@ LLM に企画メモをそのまま渡してスライドを生成すると、次�
 
 ---
 
-## アーキテクチャ（全 8 スキル・全 14 MCP ツール）
+## アーキテクチャ（全 8 スキル・全 18 MCP ツール）
 
 | 層 | スキル名 | 役割・主な出力 | 使用 MCP ツール |
 |---|---|---|---|
 | **上流 1** | `slide-ideation` | 目的/手段の分離・前提疑い・想定反論（全件 `[hypothesis]`）→ `./slide-work/01_ideation.md` | — |
-| **上流 2** | `slide-outline-architect` | 6 種の組み立て型で主張連鎖 `C1→C2→C3` と頁メタを設計 → `./slide-work/02_outline.md` | `lint_outline` |
+| **上流 2** | `slide-outline-architect` | 6 種の組み立て型で主張連鎖 `C1→C2→C3` と頁メタを設計 → `./slide-work/02_outline.md` | `lint_outline`, `lint_deck_flow` |
 | **上流 3** | `slide-evidence-framer` | 1 項目 1 命題・事実/仮説 `τ` 分離・用語集同期 → `./glossary.json`, `03_briefs/slide_XX.json` | `scan_unknown_terms`, `update_glossary` |
 | **2階（縦の論証）** | `slide-argument-solver` | DF-QuAD 論証強度 `σ(C)`・欠損逆算 `Δσ(C)`・修正シミュレーション → `03_briefs/slide_XX.json` | `solve_argument`, `evaluate_argument_edits`, `export_argument_map` |
 | **調査** | `slide-gap-research` | `Δσ(C)` が最大の穴を狙い撃ち調査し DF-QuAD で即検証（捏造禁止） | `evaluate_argument_edits` |
-| **1階（横の整合）** | `slide-logic-linter` | 1 AU 抽象度段差・包含・重複・2階層クラスタリング・未知語スキャン | `scan_unknown_terms`, `get_glossary`, `update_glossary`, `lint_slide`, `lint_outline`, `evaluate_rewrites`, `export_visual_map` |
+| **1階（横の整合・大域構造）** | `slide-logic-linter` | 1 AU 抽象度段差・包含・重複・未知語スキャン・**情報寄与度 $\Delta I$・MECE 独立/網羅性・Deck 軌跡・比較表 ANOVA** | `scan_unknown_terms`, `get_glossary`, `update_glossary`, `lint_slide`, `lint_outline`, `evaluate_rewrites`, `export_visual_map`, `rank_information_contribution`, `audit_mece_coverage`, `lint_deck_flow`, `lint_matrix_axes` |
 | **3階（視覚コンパイル）** | `slide-blueprint-designer` | レイアウト Prior 推薦・10プリミティブ高密度 AST・17規則 Linter・SVG/HTML/PPTX → `04_ast/`, `05_output/` | `suggest_slide_topology`, `lint_slide_layout`, `evaluate_layout_edits`, `compile_slide` |
-| **統合** | `slide-logic-workflow` | 現在地に応じた全 8 スキル自動ルーティング・フルコース実行 | 全 14 ツール連携 |
+| **統合** | `slide-logic-workflow` | 現在地に応じた全 8 スキル自動ルーティング・フルコース実行 | 全 18 ツール連携 |
 
 ### 3 層独立 Lazy Load
 - **3 階ツール（4種）**：純粋決定論的アルゴリズムのみ。ML モデルを一切ロードせず **0 秒起動**。
-- **1 階ツール（7種）**：初回呼出時のみ `microsoft/harrier-oss-v1-0.6b` をロード。
+- **1 階ツール（11種）**：初回呼出時のみ `microsoft/harrier-oss-v1-0.6b` をロード。
 - **2 階ツール（3種）**：初回呼出時のみ `Qwen/Qwen3.5-2B` をロード（`--no-llm-sensor` 指定時はロードしない）。
 
 ### 3 階コンパイラの設計不変条件
@@ -67,10 +67,10 @@ dirs = [".agents/skills", ".claude/skills"]
 [skills.slide-stack]
 source = "github:fuwasegu/slide-stack"
 path = "skills/*"
-ref = "v0.1.0" # 公開から24時間以上経っていれば version = "0.1" も可
+ref = "v0.2.0" # 公開から24時間以上経っていれば version = "0.2" も可
 ```
 
-> **リリース直後（24時間以内）に `version = "0.1"` を使う場合**：`mise` の既定 `minimum_release_age` により最新リリースや `HEAD` が弾かれることがあります。`ref = "v0.1.0"` のようにタグを直接指定するか、`MISE_MINIMUM_RELEASE_AGE=0 mise install` / `MISE_MINIMUM_RELEASE_AGE=0 mise lock` を実行してください（`mise >= 2026.12.8` 必須）。
+> **リリース直後（24時間以内）に `version = "0.2"` を使う場合**：`mise` の既定 `minimum_release_age` により最新リリースや `HEAD` が弾かれることがあります。`ref = "v0.2.0"` のようにタグを直接指定するか、`MISE_MINIMUM_RELEASE_AGE=0 mise install` / `MISE_MINIMUM_RELEASE_AGE=0 mise lock` を実行してください（`mise >= 2026.12.8` 必須）。
 
 単体スキルのみ取り込む場合は `path` を省略できます：
 
@@ -145,12 +145,12 @@ cd slide-stack
 
 GitHub Actions（[.github/workflows/ci.yml](.github/workflows/ci.yml)）で push / PR のたびに以下を自動検証しています。
 
-- **Python テスト ＆ カバレッジ**（Python 3.11 / 3.12）：`pytest` 33 件を実行し、カバレッジ **96%**（CI ゲート：90% 以上）。`coverage.xml` を Artifact 保存し、Summary に表を出力。
+- **Python テスト ＆ カバレッジ**（Python 3.11 / 3.12）：`pytest` 39 件を実行し、カバレッジ **96%**（CI ゲート：90% 以上）。`coverage.xml` を Artifact 保存し、Summary に表を出力。
 - **インストーラー検証**：`install.sh` により全 8 スキルが正しく配置されることを検証。
 - **Lean 4 形式証明**：`cd formal && lake build` で全定理の型検査と `sorry` / カスタム `axiom` / `admit` ゼロを検証。
 
 ```bash
-# オフライン自己テスト（全 14 ツール + 3 層独立 Lazy Load 検証）
+# オフライン自己テスト（全 18 ツール + 3 層独立 Lazy Load 検証）
 uv run mcp/slide_logic_mcp.py --self-test --demo
 uv run mcp/slide_logic_mcp.py --self-test --demo --no-llm-sensor
 
@@ -161,15 +161,16 @@ uv run --python 3.11 --with pytest --with pytest-cov --with python-pptx --with n
 
 ---
 
-## 形式証明（Lean 4 / Mathlib なし・`sorry` ゼロ・計 208 定理）
+## 形式証明（Lean 4 / Mathlib なし・`sorry` ゼロ・計 252 定理）
 
-`formal/` 配下に、3 層の中核となる数理不変条件を **純粋 Lean 4（`v4.37.1`・`Rat` 厳密有理数演算・Mathlib 非依存）** で形式証明しています。全 208 公開定理がエラー 0・警告 0・`sorry`/`axiom`/`admit` ゼロで型検査を通過しており、使用公理も Lean 標準公理 `[propext, Classical.choice, Quot.sound]` のみです。
+`formal/` 配下に、3 層の中核となる数理不変条件を **純粋 Lean 4（`v4.37.1`・`Rat` 厳密有理数演算・Mathlib 非依存）** で形式証明しています。全 252 公開定理がエラー 0・警告 0・`sorry`/`axiom`/`admit` ゼロで型検査を通過しており、使用公理も Lean 標準公理 `[propext, Classical.choice, Quot.sound]` のみです。
 
 | ファイル | 定理数 | 主な証明定理 |
 |---|---|---|
 | [formal/SlideStack/RatOrder.lean](formal/SlideStack/RatOrder.lean) | 71 | 厳密有理数 `Rat` の全順序・四則・平方非負・除算不等式、`ratMin`/`ratMax` 束法則、`sumRat` 結合性・順列不変性・点ごとの単調性 |
 | [formal/SlideStack/DFQuAD.lean](formal/SlideStack/DFQuAD.lean) | 45 | **Noisy-OR**：`[0,1]` 有界性・ゼロ重み除去不変性・飽和・結合分解・**順列不変性**・**劣モジュラ性（限界効用逓減）**・ユニオンバウンド。<br>**DF-QuAD**：`[0,1]` 有界性・`S=A` 連続性・**支持/攻撃の双対性**・狭義単調性・**1-Lipschitz 安定性**。<br>**2-hop QBAF グラフ**：順列不変性・反事実修正の単調性（再反論追加／支持追加／攻撃除去／主張反転校正）・**任意リストに対する普遍的認識論的確信度上限（仮説のみ `τ≤3/10` では `≤ 13/20 < 7/10`）**・Ghost Attack 非増加 |
 | [formal/SlideStack/Layer1Geometry.lean](formal/SlideStack/Layer1Geometry.lean) | 40 | **任意次元 `ℚ^d` ベクトル空間**：内積の正定値性・**Cauchy-Schwarz 不等式**・コサイン類似度² `≤ 1`・**直交射影の直交性＆ピタゴラス分解**。<br>**1 AU 相対抽象度軸**：アンカー対の平行移動（異方性バイアス）不変性・スケール不変性・反射律・コサイクル加法性。<br>**統計・較正**：`n` ベクトル平均中心化の厳密ゼロ和・Silhouette 係数 `[-1, 1]` 有界性・4 クラス Logit Prior Mean-Centering（ゼロ和・冪等性・オフセット不変性・バイアス相殺） |
+| [formal/SlideStack/Layer1Global.lean](formal/SlideStack/Layer1Global.lean) | 44 | **無次元比スケール不変性**：迂回比・ANOVA エネルギー比。<br>**Facility Location**：単調性・**劣モジュラ性（`flVal_submodular_subset`）**・完全複製時ゼロ利得・LOO 非負性。<br>**Gram & Covering Radius**：**半正定値性（`gram_matrix_psd`）**・項目追加での非増加。<br>**Two-Way ANOVA**：効果・残差の厳密ゼロ和・**平方和分解 `SST = SS_row + SS_col + SS_resid`**。<br>**離散軌跡**：三角不等式・**蛇行度 `≥ 1`**・単調路上等号・平行移動不変性 |
 | [formal/SlideStack/Layer3Layout.lean](formal/SlideStack/Layer3Layout.lean) | 52 | **タイポ＆矩形代数**：`clampBodyFontPx` `[6.6pt, 9.0pt]` 有界性＆冪等性、`clampRect` キャンバス `1280×720` 内包含＆冪等性、交差面積 `0` のモジュラ性。<br>**1D ストリップ＆2D タイル型マトリクス**：`layoutStrip1D` の厳密ガター分離、ヘッダ×本体分離、`colspan`/`rowspan` 結合セル間の**厳密非重複＆交差面積 `0`**、セル内埋め込み子ウィジェットの完全隔離。<br>**再帰的 AST 健全性**：任意深度の `LayoutTree`（`leaf`/`pad`/`splitH`/`splitV`）について全リーフがキャンバス内包含かつペアワイズ非重複・交差面積 `0`。<br>**配分・密度**：Water-filling 総和保存・最小値下限・重み単調性、Shrink-to-Fit 上限 `68px`・下限・総高非超過、占有率 `[0,1]` 有界性＆単調性 |
 
 ```bash
@@ -216,7 +217,7 @@ slide-stack/
 ├── LICENSE                              # MIT License
 ├── install.sh                           # 全 8 スキル配置 & .mcp.json スニペット出力
 ├── mcp/
-│   ├── slide_logic_mcp.py               # FastMCP エントリポイント（全 14 ツール）
+│   ├── slide_logic_mcp.py               # FastMCP エントリポイント（全 18 ツール）
 │   ├── mcp.full.example.json
 │   ├── mcp.lightweight.example.json
 │   └── slide_logic/
@@ -231,7 +232,7 @@ slide-stack/
 │       ├── layer3_render_pptx.py        # 3階：単一 IR -> 編集可能 PPTX（add_table 禁止）
 │       └── data/layout_priors.json      # 正規化済みデフォルト・レイアウト Prior
 ├── skills/                              # 全 8 Agent Skills
-├── tests/                               # pytest スイート（33件・カバレッジ 96%）
+├── tests/                               # pytest スイート（39件・カバレッジ 96%）
 ├── formal/                              # Lean 4 形式証明（DF-QuAD・1 AU・空間ソルバー）
 ├── .github/workflows/ci.yml             # GitHub Actions CI（Python 3.11/3.12 + Lean 4）
 └── examples/                            # 入力メモ・用語集・テーマのサンプル

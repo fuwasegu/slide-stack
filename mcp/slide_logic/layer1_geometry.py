@@ -1199,6 +1199,500 @@ class SlideLogicEngine:
             "ranked_candidates": evaluated,
         }
 
+    # -----------------------------------------------------------------------
+    # Layer 1 v2 Global & Structural Math Tools (Scale-Free, Deterministic)
+    # -----------------------------------------------------------------------
+    @staticmethod
+    def _severity_tier(val: float, warn_th: float, review_th: float, higher_is_bad: bool = True) -> str:
+        if higher_is_bad:
+            return "WARN" if val >= warn_th else ("REVIEW" if val >= review_th else "OK")
+        return "WARN" if val <= warn_th else ("REVIEW" if val <= review_th else "OK")
+
+    @staticmethod
+    def _mean_center_norm(mat: np.ndarray) -> np.ndarray:
+        centered = mat - np.mean(mat, axis=0, keepdims=True)
+        norms = np.linalg.norm(centered, axis=1, keepdims=True)
+        norms = np.where(norms > 1e-12, norms, 1.0)
+        return centered / norms
+
+    def _encode_matrix(self, texts: list[str], glossary: dict[str, str] | None, use_glossary: bool) -> np.ndarray:
+        enc_texts = [
+            self._expand_with_glossary(t, glossary) if (use_glossary and glossary) else t
+            for t in texts
+        ]
+        vecs = np.stack(self.embedder.encode_many(enc_texts), axis=0).astype(np.float64)
+        norms = np.linalg.norm(vecs, axis=1, keepdims=True)
+        norms = np.where(norms > 1e-12, norms, 1.0)
+        return vecs / norms
+
+    def rank_information_contribution(
+        self,
+        items: list[str],
+        parent: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """Rank bullets by leave-one-out Facility Location contribution ratio (ΔF_i / median)."""
+        clean_items = [str(x).strip() for x in items if str(x).strip()]
+        n = len(clean_items)
+        if n < 2:
+            return {
+                "model": self.embedder.model_name,
+                "parent": parent,
+                "status": "OK",
+                "item_count": n,
+                "ranking_low_to_high": [
+                    {
+                        "index": i,
+                        "text": clean_items[i],
+                        "delta_f": 1.0,
+                        "rel_contrib": 1.0,
+                        "nearest_index": None,
+                        "nearest_sim": 0.0,
+                        "level": "OK",
+                    }
+                    for i in range(n)
+                ],
+                "duplicate_pairs": [],
+                "summary": "2項目未満のため情報寄与度の比較は不要です。",
+            }
+
+        vecs = self._encode_matrix(clean_items, glossary, use_glossary)
+        sim = vecs @ vecs.T
+        sim_pos = np.maximum(0.0, sim)
+        np.fill_diagonal(sim_pos, -1.0)
+        nearest_idx = np.argmax(sim_pos, axis=1)
+        nearest_sim = np.max(sim_pos, axis=1)
+        delta_f = 1.0 - np.maximum(0.0, nearest_sim)
+        med_df = max(float(np.median(delta_f)), 1e-6)
+        rel_contrib = delta_f / med_df
+
+        ranking = []
+        for i in np.argsort(rel_contrib, kind="mergesort").tolist():
+            lvl = self._severity_tier(float(rel_contrib[i]), warn_th=0.78, review_th=0.88, higher_is_bad=False)
+            ranking.append(
+                {
+                    "index": int(i),
+                    "text": clean_items[i],
+                    "delta_f": round(float(delta_f[i]), 4),
+                    "rel_contrib": round(float(rel_contrib[i]), 3),
+                    "nearest_index": int(nearest_idx[i]),
+                    "nearest_sim": round(float(max(0.0, nearest_sim[i])), 3),
+                    "level": lvl,
+                }
+            )
+
+        # Pair symmetric duplicate/near-duplicate items so the human chooses which copy to keep
+        seen_pairs: set[tuple[int, int]] = set()
+        duplicate_pairs = []
+        for row in ranking:
+            if row["level"] in ("WARN", "REVIEW") and row["nearest_index"] is not None:
+                a, b = sorted((row["index"], row["nearest_index"]))
+                if (a, b) in seen_pairs:
+                    continue
+                seen_pairs.add((a, b))
+                duplicate_pairs.append(
+                    {
+                        "pair": [a, b],
+                        "texts": [clean_items[a], clean_items[b]],
+                        "sim": round(float(max(0.0, sim[a, b])), 3),
+                        "min_rel_contrib": round(float(min(rel_contrib[a], rel_contrib[b])), 3),
+                        "level": row["level"],
+                    }
+                )
+
+        if any(r["level"] == "WARN" for r in ranking):
+            status = "WARN"
+            summary = f"冗長候補ペアを {sum(1 for p in duplicate_pairs if p['level'] == 'WARN')} 組検出しました。ペアのうち一方を残し、統合・削除を検討してください。"
+        elif any(r["level"] == "REVIEW" for r in ranking):
+            status = "REVIEW"
+            summary = f"軽微な重複候補ペアを {len(duplicate_pairs)} 組検出しました。内容の独立性を確認してください。"
+        else:
+            status = "OK"
+            summary = "全項目が相対的に独立しており、削除候補の偏りは見られません。"
+
+        return {
+            "model": self.embedder.model_name,
+            "parent": parent,
+            "status": status,
+            "item_count": n,
+            "median_delta_f": round(med_df, 4),
+            "thresholds": {"warn_rel_contrib": 0.78, "review_rel_contrib": 0.88},
+            "ranking_low_to_high": ranking,
+            "duplicate_pairs": duplicate_pairs,
+            "summary": summary,
+        }
+
+    def audit_mece_coverage(
+        self,
+        parent: str,
+        items: list[str],
+        ref_aspects: list[str] | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """Audit MECE independence (un-renormalized centered Gram effective rank) and coverage gaps."""
+        clean_items = [str(x).strip() for x in items if str(x).strip()]
+        k = len(clean_items)
+        if k < 2:
+            return {
+                "model": self.embedder.model_name,
+                "parent": parent,
+                "status": "OK",
+                "item_count": k,
+                "me": {"effective_rank": float(k), "effective_rank_ratio": 1.0, "level": "OK"},
+                "ce": {"available": False, "level": "INFO", "aspect_gaps": []},
+                "summary": "2項目未満のため MECE 監査をスキップしました。",
+            }
+
+        vecs = self._encode_matrix(clean_items, glossary, use_glossary)
+        # Un-renormalized centered covariance Gram matrix (preserves variance collapse of near-duplicates)
+        vc = vecs - np.mean(vecs, axis=0, keepdims=True)
+        evals = np.maximum(np.linalg.eigvalsh(vc @ vc.T), 0.0)
+        total_var = float(np.sum(evals))
+        if total_var > 1e-12:
+            probs = evals / total_var
+            probs = probs[probs > 1e-12]
+            eff_rank = math.exp(-float(np.sum(probs * np.log(probs))))
+            eff_ratio = eff_rank / max(k - 1, 1)
+        else:
+            eff_rank = 0.0
+            eff_ratio = 0.0
+        me_level = self._severity_tier(eff_ratio, warn_th=0.960, review_th=0.970, higher_is_bad=False)
+
+        clean_refs = [str(r).strip() for r in (ref_aspects or []) if str(r).strip()]
+        if clean_refs:
+            ref_vecs = self._encode_matrix(clean_refs, glossary, use_glossary)
+            item_dists = np.maximum(0.0, 1.0 - vecs @ vecs.T)
+            tri = item_dists[np.triu_indices(k, k=1)]
+            med_item_d = max(float(np.median(tri)), 1e-6)
+            min_d = np.min(np.maximum(0.0, 1.0 - ref_vecs @ vecs.T), axis=1)
+            cov_mean_ratio = float(np.mean(min_d)) / med_item_d
+            ce_level = self._severity_tier(cov_mean_ratio, warn_th=1.05, review_th=0.95, higher_is_bad=True)
+            aspect_gaps = [
+                {
+                    "aspect": clean_refs[j],
+                    "min_dist": round(float(min_d[j]), 4),
+                    "dist_ratio": round(float(min_d[j] / med_item_d), 3),
+                    "level": self._severity_tier(float(min_d[j] / med_item_d), warn_th=1.20, review_th=1.00, higher_is_bad=True),
+                }
+                for j in np.argsort(-min_d, kind="mergesort").tolist()
+            ]
+            ce_info: dict[str, Any] = {
+                "available": True,
+                "cov_mean_ratio": round(cov_mean_ratio, 3),
+                "median_item_dist": round(med_item_d, 4),
+                "level": ce_level,
+                "aspect_gaps": aspect_gaps,
+            }
+        else:
+            p_vec = self._encode_matrix([parent], glossary, use_glossary)[0]
+            centroid = np.mean(vecs, axis=0)
+            cn = float(np.linalg.norm(centroid))
+            centroid = centroid / cn if cn > 1e-12 else centroid
+            ce_info = {
+                "available": False,
+                "parent_centroid_dist": round(max(0.0, float(1.0 - np.dot(centroid, p_vec))), 4),
+                "level": "INFO",
+                "aspect_gaps": [],
+                "note": "ref_aspects を渡すと無次元被覆ギャップ比（CE）と欠落観点ランキングを算出します。",
+            }
+
+        levels = [me_level] + ([ce_info["level"]] if ce_info["available"] else [])
+        status = "WARN" if "WARN" in levels else ("REVIEW" if "REVIEW" in levels else "OK")
+        parts = [f"ME(独立性)={me_level} (r_eff比={eff_ratio:.3f})"]
+        if ce_info["available"]:
+            top_gap = ce_info["aspect_gaps"][0]["aspect"]
+            parts.append(f"CE(網羅性)={ce_info['level']} (被覆比={ce_info['cov_mean_ratio']:.3f}, 最遠観点=『{top_gap}』)")
+        return {
+            "model": self.embedder.model_name,
+            "parent": parent,
+            "status": status,
+            "item_count": k,
+            "thresholds": {
+                "me_warn_erank_ratio": 0.960,
+                "me_review_erank_ratio": 0.970,
+                "ce_warn_cov_ratio": 1.05,
+                "ce_review_cov_ratio": 0.95,
+            },
+            "me": {
+                "effective_rank": round(eff_rank, 3),
+                "max_centered_rank": max(k - 1, 1),
+                "effective_rank_ratio": round(eff_ratio, 3),
+                "level": me_level,
+            },
+            "ce": ce_info,
+            "summary": " / ".join(parts),
+        }
+
+    def lint_deck_flow(
+        self,
+        slides: list[str],
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """Audit deck-level trajectory: jumps, local detours, cross-slide redundancy, and backtracks."""
+        clean_slides = [str(s).strip() for s in slides if str(s).strip()]
+        t_len = len(clean_slides)
+        if t_len < 3:
+            return {
+                "model": self.embedder.model_name,
+                "status": "OK",
+                "slide_count": t_len,
+                "tortuosity": 1.0,
+                "jumps": [],
+                "local_detours": [],
+                "redundancies": [],
+                "backtracks": [],
+                "summary": "3枚未満のため Deck 軌跡監査をスキップしました。",
+            }
+
+        vecs = self._encode_matrix(clean_slides, glossary, use_glossary)
+        dist_raw = np.maximum(0.0, 1.0 - vecs @ vecs.T)
+        vc_norm = self._mean_center_norm(vecs)
+        sim_cent = vc_norm @ vc_norm.T
+
+        # Tortuosity (triangle inequality guarantees >= 1.0 when endpoints differ)
+        path_len = float(np.sum(np.linalg.norm(vecs[1:] - vecs[:-1], axis=1)))
+        disp = float(np.linalg.norm(vecs[-1] - vecs[0]))
+        tortuosity = path_len / max(disp, 1e-9)
+
+        # Jump ratio relative to Q25 step distance (resists median inflation on short decks)
+        step_dists = np.array([dist_raw[i, i + 1] for i in range(t_len - 1)], dtype=np.float64)
+        q25_step = max(float(np.percentile(step_dists, 25)), 1e-6)
+        jump_ratios = step_dists / q25_step
+        jumps = [
+            {
+                "from_index": i,
+                "to_index": i + 1,
+                "jump_ratio_q25": round(float(jump_ratios[i]), 3),
+                "step_dist": round(float(step_dists[i]), 4),
+                "level": self._severity_tier(float(jump_ratios[i]), warn_th=1.55, review_th=1.38, higher_is_bad=True),
+                "texts": [clean_slides[i], clean_slides[i + 1]],
+            }
+            for i in np.argsort(-jump_ratios, kind="mergesort").tolist()
+        ]
+
+        # Local geometric detour ratio (pinpoints an off-topic inserted slide)
+        local_detours = []
+        for i in range(1, t_len - 1):
+            shortcut = max(float(dist_raw[i - 1, i + 1]), 1e-6)
+            detour = float((dist_raw[i - 1, i] + dist_raw[i, i + 1]) / (2.0 * shortcut))
+            local_detours.append(
+                {
+                    "slide_index": i,
+                    "detour_ratio": round(detour, 3),
+                    "level": self._severity_tier(detour, warn_th=1.50, review_th=1.35, higher_is_bad=True),
+                    "text": clean_slides[i],
+                }
+            )
+        local_detours.sort(key=lambda x: -x["detour_ratio"])
+
+        # Tier 1: Cross-slide redundancy (non-adjacent pairs, centered cosine)
+        redundancies = []
+        for i in range(t_len):
+            for j in range(i + 2, t_len):
+                sc = float(sim_cent[i, j])
+                lvl = self._severity_tier(sc, warn_th=0.24, review_th=0.18, higher_is_bad=True)
+                if lvl != "OK":
+                    redundancies.append(
+                        {
+                            "pair": [i, j],
+                            "sim_cent": round(sc, 3),
+                            "level": lvl,
+                            "texts": [clean_slides[i], clean_slides[j]],
+                        }
+                    )
+        redundancies.sort(key=lambda x: -x["sim_cent"])
+        warn_red_targets = {r["pair"][1] for r in redundancies if r["level"] == "WARN"}
+
+        # Tier 2: Story backtrack (mutually exclusive with Tier 1 WARN target slides)
+        backtracks = []
+        for i in range(2, t_len):
+            if i in warn_red_targets:
+                continue
+            best_s = int(np.argmax(sim_cent[i, : i - 1]))
+            exc = float(sim_cent[i, best_s] - sim_cent[i, i - 1])
+            lvl = self._severity_tier(exc, warn_th=0.40, review_th=0.30, higher_is_bad=True)
+            backtracks.append(
+                {
+                    "slide_index": i,
+                    "returns_to_index": best_s,
+                    "return_excess_cent": round(exc, 3),
+                    "level": lvl,
+                    "text": clean_slides[i],
+                    "target_text": clean_slides[best_s],
+                }
+            )
+        backtracks.sort(key=lambda x: -x["return_excess_cent"])
+
+        all_levels = (
+            [j["level"] for j in jumps]
+            + [d["level"] for d in local_detours]
+            + [r["level"] for r in redundancies]
+            + [b["level"] for b in backtracks]
+        )
+        status = "WARN" if "WARN" in all_levels else ("REVIEW" if "REVIEW" in all_levels else "OK")
+        flagged_summary = []
+        if any(j["level"] != "OK" for j in jumps):
+            flagged_summary.append(f"飛躍候補={jumps[0]['from_index']}->{jumps[0]['to_index']} ({jumps[0]['level']})")
+        if any(d["level"] != "OK" for d in local_detours):
+            flagged_summary.append(f"逸脱頁候補=s{local_detours[0]['slide_index']} ({local_detours[0]['level']})")
+        if redundancies:
+            flagged_summary.append(f"頁横断重複={len(redundancies)}組")
+        if any(b["level"] != "OK" for b in backtracks):
+            flagged_summary.append(f"逆戻り候補=s{backtracks[0]['slide_index']}->s{backtracks[0]['returns_to_index']} ({backtracks[0]['level']})")
+
+        return {
+            "model": self.embedder.model_name,
+            "status": status,
+            "slide_count": t_len,
+            "tortuosity": round(tortuosity, 3),
+            "thresholds": {
+                "jump_warn_q25": 1.55,
+                "jump_review_q25": 1.38,
+                "detour_warn": 1.50,
+                "detour_review": 1.35,
+                "redundancy_warn_sim_cent": 0.24,
+                "redundancy_review_sim_cent": 0.18,
+                "backtrack_warn_excess": 0.40,
+                "backtrack_review_excess": 0.30,
+            },
+            "jumps": jumps[:3],
+            "local_detours": local_detours[:3],
+            "redundancies": redundancies[:5],
+            "backtracks": backtracks[:3],
+            "summary": " / ".join(flagged_summary) if flagged_summary else "Deck 全体の流れは滑らかです。",
+        }
+
+    def lint_matrix_axes(
+        self,
+        headers: list[str],
+        rows: list[list[str]],
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+    ) -> dict[str, Any]:
+        """Audit comparison table axes (duplicates), cells (deduped Two-Way ANOVA energy ratio), and 1 AU granularity."""
+        c_cnt = len(headers)
+        r_cnt = len(rows)
+        if c_cnt < 2 or r_cnt < 2:
+            raise ValueError("lint_matrix_axes requires at least 2 headers and 2 rows.")
+        for idx, row in enumerate(rows):
+            if len(row) != c_cnt:
+                raise ValueError(f"Row {idx} has {len(row)} cells, expected {c_cnt} to match headers.")
+
+        flat_cells = [str(cell).strip() for row in rows for cell in row]
+        cv = self._encode_matrix(flat_cells, glossary, use_glossary).reshape(r_cnt, c_cnt, -1)
+
+        # 1. Duplicate column axes (column-mean cosine distance compression ratio)
+        col_means = np.mean(cv, axis=0)
+        cm_norms = np.linalg.norm(col_means, axis=1, keepdims=True)
+        cm_norms = np.where(cm_norms > 1e-12, cm_norms, 1.0)
+        col_means = col_means / cm_norms
+        col_dists = np.maximum(0.0, 1.0 - col_means @ col_means.T)
+        raw_pairs = [(a, b, float(col_dists[a, b])) for a in range(c_cnt) for b in range(a + 1, c_cnt)]
+        med_cd = max(float(np.median([x[2] for x in raw_pairs])), 1e-6)
+        duplicate_columns = sorted(
+            [
+                {
+                    "col_indices": [a, b],
+                    "headers": [headers[a], headers[b]],
+                    "dist_comp_ratio": round(d / med_cd, 3),
+                    "level": self._severity_tier(d / med_cd, warn_th=0.55, review_th=0.72, higher_is_bad=False),
+                }
+                for a, b, d in raw_pairs
+            ],
+            key=lambda x: x["dist_comp_ratio"],
+        )
+
+        # 2. Deduped Two-Way ANOVA residual energy ratio (prevents duplicate cols distorting residuals)
+        drop_cols: set[int] = set()
+        for pair in duplicate_columns:
+            if pair["level"] == "WARN" and (c_cnt - len(drop_cols)) > 2:
+                drop_cols.add(pair["col_indices"][1])
+        keep_cols = [c for c in range(c_cnt) if c not in drop_cols]
+        cv_an = cv[:, keep_cols, :]
+        mu = np.mean(cv_an, axis=(0, 1), keepdims=True)
+        alpha = np.mean(cv_an, axis=1, keepdims=True) - mu
+        beta = np.mean(cv_an, axis=0, keepdims=True) - mu
+        eps = cv_an - mu - alpha - beta
+        e2 = np.sum(eps ** 2, axis=2)
+        sst = float(np.sum((cv_an - mu) ** 2))
+        ss_row = float(len(keep_cols) * np.sum(alpha ** 2))
+        ss_col = float(r_cnt * np.sum(beta ** 2))
+        ss_res = float(np.sum(e2))
+        balance_err = abs(sst - (ss_row + ss_col + ss_res))
+        mean_e2 = max(float(np.mean(e2)), 1e-12)
+        energy_ratio = e2 / mean_e2
+
+        mismatched_cells = []
+        for r in range(r_cnt):
+            for c_pos, orig_c in enumerate(keep_cols):
+                val = float(energy_ratio[r, c_pos])
+                mismatched_cells.append(
+                    {
+                        "row_index": r,
+                        "col_index": orig_c,
+                        "col_header": headers[orig_c],
+                        "text": rows[r][orig_c],
+                        "anova_energy_ratio": round(val, 3),
+                        "level": self._severity_tier(val, warn_th=2.00, review_th=1.65, higher_is_bad=True),
+                    }
+                )
+        mismatched_cells.sort(key=lambda x: -x["anova_energy_ratio"])
+
+        # 3. Within-column 1 AU granularity spread
+        raw_cell_vecs = np.stack(self.embedder.encode_many(flat_cells), axis=0).astype(np.float64).reshape(r_cnt, c_cnt, -1)
+        au_vals = (raw_cell_vecs @ self.axis) / self.anchor_unit
+        column_granularity = []
+        for c in range(c_cnt):
+            spread = float(np.max(au_vals[:, c]) - np.min(au_vals[:, c]))
+            column_granularity.append(
+                {
+                    "col_index": c,
+                    "header": headers[c],
+                    "au_spread": round(spread, 3),
+                    "min_au": round(float(np.min(au_vals[:, c])), 3),
+                    "max_au": round(float(np.max(au_vals[:, c])), 3),
+                    "level": self._severity_tier(spread, warn_th=0.65, review_th=0.45, higher_is_bad=True),
+                }
+            )
+        column_granularity.sort(key=lambda x: -x["au_spread"])
+
+        all_levels = (
+            [p["level"] for p in duplicate_columns]
+            + [m["level"] for m in mismatched_cells]
+            + [g["level"] for g in column_granularity]
+        )
+        status = "WARN" if "WARN" in all_levels else ("REVIEW" if "REVIEW" in all_levels else "OK")
+        notes = []
+        if any(p["level"] != "OK" for p in duplicate_columns):
+            notes.append(f"重複列候補={duplicate_columns[0]['headers']} ({duplicate_columns[0]['level']})")
+        if any(m["level"] != "OK" for m in mismatched_cells):
+            notes.append(f"ズレセル候補=({mismatched_cells[0]['row_index']},{mismatched_cells[0]['col_index']}) {mismatched_cells[0]['level']}")
+        if any(g["level"] != "OK" for g in column_granularity):
+            notes.append(f"粒度ブレ列=『{column_granularity[0]['header']}』 ({column_granularity[0]['au_spread']:.2f} AU)")
+
+        return {
+            "model": self.embedder.model_name,
+            "status": status,
+            "shape": [r_cnt, c_cnt],
+            "anova_deduped_columns": [headers[c] for c in sorted(drop_cols)],
+            "anova_energy_balance_err": float(f"{balance_err:.2e}"),
+            "thresholds": {
+                "dup_warn_comp_ratio": 0.55,
+                "dup_review_comp_ratio": 0.72,
+                "cell_warn_energy_ratio": 2.00,
+                "cell_review_energy_ratio": 1.65,
+                "gran_warn_au": 0.65,
+                "gran_review_au": 0.45,
+            },
+            "duplicate_columns": duplicate_columns[:3],
+            "mismatched_cells": mismatched_cells[:3],
+            "column_granularity": column_granularity,
+            "summary": " / ".join(notes) if notes else "列軸の独立性・セル整合性・列内粒度は良好です。",
+        }
+
 
 # ===========================================================================
 # Layer 1 Visual Map HTML Template
