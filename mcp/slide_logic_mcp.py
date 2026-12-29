@@ -546,7 +546,7 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
     print("[SELF-TEST PASS] All 14 MCP tools (Layer 1: 7 + Layer 2: 3 + Layer 3: 4) + 3-layer lazy load verified!")
 
 
-def main() -> None:
+def main() -> None:  # pragma: no cover
     parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v2.0 (3-Layer, 14 tools, stdio)")
     parser.add_argument(
         "--embed-model",

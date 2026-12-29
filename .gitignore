@@ -4,10 +4,16 @@ __pycache__/
 .venv/
 .uv-cache/
 .pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
 build/
 dist/
 *.egg-info/
 uv.lock
+
+# Lean 4
+formal/.lake/
 
 # OS / Editor
 .DS_Store

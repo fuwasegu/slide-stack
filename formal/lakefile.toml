@@ -1,0 +1,5 @@
+name = "SlideStack"
+defaultTargets = ["SlideStack"]
+
+[[lean_lib]]
+name = "SlideStack"

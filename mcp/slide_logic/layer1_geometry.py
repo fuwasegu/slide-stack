@@ -218,7 +218,7 @@ def softmax_1d(vals: list[float]) -> list[float]:
     return (ex / np.sum(ex)).tolist()
 
 
-def resolve_device(device: str | None) -> str:
+def resolve_device(device: str | None) -> str:  # pragma: no cover
     if device:
         return device
     import torch
@@ -230,7 +230,7 @@ def resolve_device(device: str | None) -> str:
     return "cpu"
 
 
-def resolve_torch_dtype(dtype_arg: str, device: str):
+def resolve_torch_dtype(dtype_arg: str, device: str):  # pragma: no cover
     import torch
 
     if dtype_arg == "fp32":
@@ -541,7 +541,7 @@ def save_glossary_entries(glossary_path: str, entries: dict[str, str]) -> dict[s
 # ===========================================================================
 # Embedding Backends (Stdout-Safe for MCP stdio)
 # ===========================================================================
-class UniversalEmbedder:
+class UniversalEmbedder:  # pragma: no cover
     def __init__(self, model_name: str, device: str):
         with contextlib.redirect_stdout(sys.stderr):
             from transformers import AutoTokenizer

@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-tests:
+    name: Python tests & coverage (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Run pytest with coverage
+        run: |
+          uv run --python ${{ matrix.python-version }} \
+            --with pytest \
+            --with pytest-cov \
+            --with python-pptx \
+            --with numpy \
+            --with 'mcp>=1.2.0,<2' \
+            pytest --cov=mcp --cov-report=term-missing --cov-report=xml --cov-fail-under=90 -v tests/ \
+            | tee coverage_report.txt
+
+      - name: Write coverage summary
+        if: always()
+        run: |
+          {
+            echo "### Python ${{ matrix.python-version }} Coverage Summary"
+            echo '```text'
+            tail -n 25 coverage_report.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage XML
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+
+      - name: Verify install.sh (8 skills)
+        if: matrix.python-version == '3.11'
+        run: |
+          bash -n install.sh
+          ./install.sh --target /tmp/test_slide_stack --copy >/dev/null
+          COUNT="$(ls -1 /tmp/test_slide_stack | wc -l | tr -d ' ')"
+          echo "Installed skills: $COUNT"
+          test "$COUNT" -eq 8
+          rm -rf /tmp/test_slide_stack
+
+  lean-proofs:
+    name: Lean 4 formal proofs
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache elan toolchains
+        uses: actions/cache@v4
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('formal/lean-toolchain') }}
+
+      - name: Install elan
+        run: |
+          if [ ! -x "$HOME/.elan/bin/lake" ]; then
+            curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build formal proofs (lake build)
+        working-directory: formal
+        run: |
+          lake build
+          echo "=== Verifying zero sorry/axiom/admit ==="
+          if grep -rnE '\b(sorry|axiom|admit)\b' SlideStack.lean SlideStack/; then
+            echo "ERROR: Found forbidden placeholder/axiom in formal proofs" >&2
+            exit 1
+          fi
+          echo "CLEAN: zero sorry/axiom/admit"

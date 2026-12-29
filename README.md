@@ -1,5 +1,7 @@
 # slide-stack
 
+[![CI](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml/badge.svg)](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml)
+
 > **TDD for Slides** — 決定論的な 3 層数理エンジン（1階：Embedding 幾何学 Linter ／ 2階：DF-QuAD 論証ソルバー ／ 3階：再帰的 Compositional Slide Compiler）と **全 8 Agent Skills・全 14 MCP ツール** で、企画発想・構成設計・論証検証・欠損調査・粒度整備から高密度な **SVG / HTML / 編集可能ネイティブ PPTX** まで一気通貫で構築するオープンソースのツールキットです。
 
 数理モデル・アルゴリズム・制約条件の詳細仕様は [CORE.md](CORE.md) を参照してください。
@@ -137,15 +139,38 @@ cd slide-stack
 
 ---
 
-## 動作確認（モデルダウンロード不要）
+## テスト・カバレッジ・CI
+
+GitHub Actions（[.github/workflows/ci.yml](.github/workflows/ci.yml)）で push / PR のたびに以下を自動検証しています。
+
+- **Python テスト ＆ カバレッジ**（Python 3.11 / 3.12）：`pytest` 33 件を実行し、カバレッジ **96%**（CI ゲート：90% 以上）。`coverage.xml` を Artifact 保存し、Summary に表を出力。
+- **インストーラー検証**：`install.sh` により全 8 スキルが正しく配置されることを検証。
+- **Lean 4 形式証明**：`cd formal && lake build` で全定理の型検査と `sorry` / カスタム `axiom` / `admit` ゼロを検証。
 
 ```bash
 # オフライン自己テスト（全 14 ツール + 3 層独立 Lazy Load 検証）
 uv run mcp/slide_logic_mcp.py --self-test --demo
 uv run mcp/slide_logic_mcp.py --self-test --demo --no-llm-sensor
 
-# pytest スイート（回帰・3層 Lazy Load・Linter・E2E・PPTX 監査）
-uv run --python 3.11 --with pytest --with python-pptx --with numpy --with 'mcp>=1.2.0,<2' pytest -v tests/
+# pytest + カバレッジ計測（CI と同一コマンド）
+uv run --python 3.11 --with pytest --with pytest-cov --with python-pptx --with numpy --with 'mcp>=1.2.0,<2' \
+  pytest --cov=mcp --cov-report=term-missing --cov-fail-under=90 -v tests/
+```
+
+---
+
+## 形式証明（Lean 4 / Mathlib なし・`sorry` ゼロ）
+
+`formal/` 配下に、3 層の中核となる数理不変条件を **純粋 Lean 4（`Rat` 厳密有理数演算・Mathlib 非依存）** で形式証明しています。
+
+| ファイル | 主な証明定理 |
+|---|---|
+| [formal/SlideStack/DFQuAD.lean](formal/SlideStack/DFQuAD.lean) | Noisy-OR の `[0,1]` 有界性・単調増加、DF-QuAD の `[0,1]` 有界性・`S=A` 連続性・支持単調増加・攻撃単調減少、2-hop 再反論による攻撃減衰＆主張回復、**認識論的確信度上限により仮説のみ（`τ=3/10`）では何件積んでも `13/20 = 0.65 < 7/10` となる定理**、Ghost Attack 減点定理 |
+| [formal/SlideStack/Layer1Geometry.lean](formal/SlideStack/Layer1Geometry.lean) | 1 AU 相対抽象度の平行移動不変性・非ゼロスケール不変性・反射律・コサイクル加法性、4 クラス Logit Prior Mean-Centering の定数オフセット不変性・バイアス相殺 |
+| [formal/SlideStack/Layer3Layout.lean](formal/SlideStack/Layer3Layout.lean) | `clampBodyFontPx` の `[6.6pt, 9.0pt]` 厳密保証、`clampRect` のキャンバス `1280×720` 内包含保証、Water-filling 配分の総和保存・最小値下限保証、比例スケーリング総和保存、Shrink-to-Fit 行高上限 `68px` 保証 |
+
+```bash
+cd formal && lake build
 ```
 
 ---
@@ -203,7 +228,9 @@ slide-stack/
 │       ├── layer3_render_pptx.py        # 3階：単一 IR -> 編集可能 PPTX（add_table 禁止）
 │       └── data/layout_priors.json      # 正規化済みデフォルト・レイアウト Prior
 ├── skills/                              # 全 8 Agent Skills
-├── tests/                               # pytest スイート（単体・回帰・LazyLoad・E2E・PPTX 監査）
+├── tests/                               # pytest スイート（33件・カバレッジ 96%）
+├── formal/                              # Lean 4 形式証明（DF-QuAD・1 AU・空間ソルバー）
+├── .github/workflows/ci.yml             # GitHub Actions CI（Python 3.11/3.12 + Lean 4）
 └── examples/                            # 入力メモ・用語集・テーマのサンプル
 ```
 

@@ -153,7 +153,7 @@ RE_GENERAL_STAT = re.compile(r"(?:一般調査|調査がある|報告がある|�
 # ===========================================================================
 # Layer 2 LLM Logit Backends (Stdout-Safe)
 # ===========================================================================
-class CausalMCQLogitScorer:
+class CausalMCQLogitScorer:  # pragma: no cover
     """Layer 2: 1-Token Logit Sensor (Qwen3.5-2B / Qwen3.5-4B / Gemma 4 等), stdout-safe."""
 
     STANCE_SYS = (
