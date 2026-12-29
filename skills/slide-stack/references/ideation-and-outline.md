@@ -40,3 +40,4 @@
 2. 各頁の `claim` 列に **`lint_deck_flow(slides=[...], glossary_path="./glossary.json")`** を通し、話の飛躍・局所逸脱・頁横断重複・逆戻り候補を洗い出す。
 3. 発表時間や枚数上限がある場合（例：「10分・8枚に収めたい」）は **`allocate_deck_budget(slides=[...], time_budget_sec=..., max_slides=...)`**（0秒起動・厳密 2D 0-1 ナップサック DP）を実行し、必須頁と DAG 前提依存（`requires_ids`）を守った本編採用頁・Appendix 退避頁・各頁の発話秒数を算出する。
    - `INFEASIBLE` の場合は黙って必須頁を削らず、「必須頁だけで予算超過」と正直に伝えてユーザーへ相談する。
+4. 全体像を人間とすぐすり合わせたいときは **`export_logic_mermaid(data=..., mode="auto"|"hierarchy"|"flow")`**（0 秒起動・ML 不要）を呼び、平易な日本語の「つまり何？」要約（`tldr`）と構文安全な Mermaid 図（`mermaid_fenced`）をチャット内へそのまま提示する。

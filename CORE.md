@@ -68,7 +68,7 @@
 
 | 層 | 初回呼出時のロード対象 | 特徴 |
 |---|---|---|
-| **Layer 3（5 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動**（最終描画はホストエージェントへ委譲） |
+| **Layer 3（8 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動**（最終描画はホストエージェントへ委譲） |
 | **Layer 1（12 ツール）** | `Harrier 0.6B` のみ（`audit_deck_numbers` は 0 秒起動） | Layer 2 の LLM センサーをロードしない |
 | **Layer 2（5 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` 既定・`find_minimal_argument_fix` は 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード。`find_minimal_argument_fix` は符号付き到達可能性と極性単調性に基づく厳密 Branch-and-Bound で最小コスト修正集合（または `UNFIXABLE` / `STRUCTURALLY_BLOCKED`）を 0 秒で算出 |
 
@@ -282,6 +282,10 @@ ML 依存ゼロ・経験的閾値ゼロの純粋決定論（`mcp/slide_logic/lay
 4. **`INT_ORPHAN_APPENDIX`**：循環対応 BFS により `role == "main"` から到達不能な `role == "appendix"` スライド。
 5. **`INT_MISSING_DATA_PROVENANCE`**：全再帰 AST 上の `Chart` 単位/出典欠落（`[""]`・空白のみ・仮値出典を厳密に欠落扱い）、任意の `Matrix` 出典欠落（`require_matrix_source=True`）、`AssetSlot` 未設定。
 6. **`INT_UNDEFINED_GLOSSARY_TERM`**：明示的 `terms_used[]` の `glossary`（`list`/`dict`/`aliases`/NFKC/全角空白対応）未登録語。
+
+### 5.9 論理構造 Mermaid 図解 ＆ 平易要約（`export_logic_mermaid`）
+
+純粋決定論（`mcp/slide_logic/layer3_mermaid.py`、標準ライブラリのみ・ML/`numpy` 非依存）で、メモ・構成・各層の検証結果を **構文安全な Mermaid `flowchart TD|LR`** と **内部専門用語を含まない「つまり何？」要約（`tldr`）** へ変換する。4 モード（`argument` / `deck` / `hierarchy` / `flow`）＋自動判定（`auto`）に対応し、全ノード/サブグラフ ID の ASCII 化・Mermaid 予約語（16 語）回避・一意割当および全ラベルの二重引用符・HTML タグ・改行エスケープを厳密に行う。
 
 ---
 

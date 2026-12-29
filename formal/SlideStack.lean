@@ -10,3 +10,4 @@ import SlideStack.DeckBudget
 import SlideStack.DeckFixSearch
 import SlideStack.DeckAccessibility
 import SlideStack.DeckIntegrity
+import SlideStack.LogicMermaid

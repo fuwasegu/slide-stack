@@ -40,7 +40,7 @@
      - `WEAK_EVIDENCE`：仮説を定量データ・実績へ差し替え
    - **ルート B（主張を弱める）**：手元の材料だけで誠実に言い切れる範囲へトーンダウン（例：全社一斉導入 → 検証 PoC）。
 5. **欠損駆動の狙い撃ち調査**：`delta_sigma` が最大の `critical` 欠損 1〜3 件だけに絞って社内資料・ヒアリング・Web 検索で裏付けを探し、出典付きで **`evaluate_argument_edits`** に再投入する。見つからない場合は「未取得・要社内確認」と正直に報告する。
-6. 視覚確認が欲しいときは **`export_argument_map`** でインタラクティブ HTML を出力する。
+6. 視覚確認が欲しいときは **`export_argument_map`**（HTML）または **`export_logic_mermaid(data=..., mode="argument")`**（0 秒起動・チャット内 Mermaid 図＋平易な「つまり何？」要約）で出力する。
 
 ※ 反撃済みの攻撃ノードは `UNDEFEATED_ATTACK` にならず、全体が閾値未満のときのみ `PARTIALLY_MITIGATED_ATTACK`（`info`）として表示される。
 

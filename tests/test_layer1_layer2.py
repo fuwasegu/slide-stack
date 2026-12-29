@@ -11,7 +11,7 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_24_TOOLS = {
+EXPECTED_25_TOOLS = {
     # Layer 1 (12)
     "scan_unknown_terms",
     "get_glossary",
@@ -31,7 +31,7 @@ EXPECTED_24_TOOLS = {
     "export_argument_map",
     "solve_deck_argument",
     "find_minimal_argument_fix",
-    # Layer 3 (7 — Blueprint AST / Layout IR / A11y / Integrity; rendering delegated to host agent)
+    # Layer 3 (8 — Blueprint AST / Layout IR / A11y / Integrity / Mermaid; rendering delegated to host agent)
     "suggest_slide_topology",
     "lint_slide_layout",
     "evaluate_layout_edits",
@@ -39,6 +39,7 @@ EXPECTED_24_TOOLS = {
     "allocate_deck_budget",
     "audit_deck_accessibility",
     "audit_deck_integrity",
+    "export_logic_mermaid",
 }
 
 
@@ -53,12 +54,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_24_tools():
+def test_mcp_exposes_exact_25_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_24_TOOLS
+    assert names == EXPECTED_25_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 
@@ -101,6 +102,12 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
         "time_budget_sec": 120,
     })
     assert bud["status"] == "OPTIMAL" and bud["total_allocated_sec"] == 120
+
+    mm = _call_tool_sync(mcp, "export_logic_mermaid", {
+        "data": {"parent": "売上拡大", "items": ["新規獲得", "継続率改善"]},
+        "mode": "auto",
+    })
+    assert mm["verdict"] == "OK" and mm["mode"] == "hierarchy" and mm["mermaid"].startswith("flowchart ")
 
     # Pure deterministic solve_deck_argument must also leave _l1 and _l2 unloaded
     dag_res = _call_tool_sync(mcp, "solve_deck_argument", {

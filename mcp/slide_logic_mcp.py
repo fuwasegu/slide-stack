@@ -11,10 +11,10 @@
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v0.8.1: 3-Layer Architecture — All 24 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.9.0: 3-Layer Architecture — All 25 Tools)
 
 1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー）・
-3階（再帰的 Blueprint AST / Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
+3階（再帰的 Blueprint AST / Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP・A11y/整合ゲート・Mermaid 論理図解）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
 スライド描画（PowerPoint / Google Slides / HTML 等）はホストエージェント側へ委譲し、本サーバーは検証済み AST と確定座標 Layout IR の提供に専念する。
 
 3層独立 Lazy Load（厳守）:
@@ -99,6 +99,9 @@ from slide_logic.layer3_deck_rhythm import (  # noqa: E402
 )
 from slide_logic.layer3_integrity import (  # noqa: E402
     audit_deck_integrity as _l3_audit_deck_integrity,
+)
+from slide_logic.layer3_mermaid import (  # noqa: E402
+    export_logic_mermaid as _l3_export_logic_mermaid,
 )
 from slide_logic.layer3_priors import suggest_slide_topology as _l3_suggest_topology  # noqa: E402
 from slide_logic.layer3_solver import (  # noqa: E402
@@ -646,6 +649,23 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             require_matrix_source=require_matrix_source,
         )
 
+    @mcp.tool()
+    def export_logic_mermaid(
+        data: dict[str, Any],
+        mode: str = "auto",
+        direction: str | None = None,
+        max_label_len: int = 44,
+        include_styles: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] メモ・構成・各層の検証結果を、構文安全化された Mermaid 図（flowchart TD/LR）と専門用語なしの「つまり何？」要約（tldr）へ決定論的に変換します。mode は auto / argument / deck / hierarchy / flow。"""
+        return _l3_export_logic_mermaid(
+            data=data,
+            mode=mode,
+            direction=direction,
+            max_label_len=max_label_len,
+            include_styles=include_styles,
+        )
+
     return mcp
 
 
@@ -738,6 +758,22 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
             ],
         )
         assert int_bad["verdict"] == "FAIL" and {"INT_UNRESOLVED_PLACEHOLDER", "INT_BROKEN_REFERENCE", "INT_ORPHAN_APPENDIX", "INT_MISSING_DATA_PROVENANCE"}.issubset(set(int_bad["issue_codes"]))
+
+        # Pure-stdlib Mermaid logic diagram & TL;DR exporter (zero ML load)
+        mm_arg = _l3_export_logic_mermaid(
+            data={"claim": "CRMを導入すべき", "verdict": "FAIL", "sigma_claim": 0.58, "items": [{"id": "d1", "text": "失注年3,000万円", "evidence_type": "quantitative", "role": "support"}, {"id": "d2", "text": "予算超過リスク", "evidence_type": "qualitative", "role": "attack"}]},
+            mode="auto",
+        )
+        assert mm_arg["verdict"] == "OK" and mm_arg["mode"] == "argument" and mm_arg["mermaid"].startswith("flowchart ") and mm_arg["tldr"]["headline"]
+        mm_deck = _l3_export_logic_mermaid(
+            data={"slides": [{"id": "S1", "claim": "前提"}, {"id": "S2", "claim": "結論"}], "edges": [{"src": "S1", "dst": "S2", "kind": "support"}], "target_slide_id": "S2", "verdict": "FAIL", "sigma_target": 0.62},
+            mode="deck",
+        )
+        assert mm_deck["verdict"] == "OK" and mm_deck["mode"] == "deck" and mm_deck["mermaid"].startswith("flowchart ")
+        mm_hier = _l3_export_logic_mermaid(data={"parent": "売上拡大", "items": ["新規獲得", "単価向上"]}, mode="auto")
+        assert mm_hier["verdict"] == "OK" and mm_hier["mode"] == "hierarchy" and mm_hier["mermaid"].startswith("flowchart ")
+        mm_flow = _l3_export_logic_mermaid(data={"slides": [{"id": "M1", "title": "背景", "role": "main", "references": []}, {"id": "A1", "title": "補足", "role": "appendix"}]}, mode="flow")
+        assert mm_flow["verdict"] == "OK" and mm_flow["mode"] == "flow" and mm_flow["mermaid"].startswith("flowchart ")
 
         # Pure-deterministic Deck Argument DAG (zero ML load)
         launder_res = _l2_solve_deck_argument(
@@ -901,11 +937,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 24 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 7) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 25 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 8) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.8.1 (3-Layer, 24 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.9.0 (3-Layer, 25 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -946,7 +982,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.8.1 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.9.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 
