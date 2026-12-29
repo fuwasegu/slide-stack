@@ -148,9 +148,11 @@ def suggest_monotony_breaker(
     run_end: int,
     theme: dict[str, str] | None = None,
     theme_path: str | None = None,
+    monotony_run_threshold: int = MONOTONY_RUN_THRESHOLD,
 ) -> dict[str, Any]:
-    """Deterministically find a non-FAIL topology substitution breaking a >= 3 run."""
-    if run_end - run_start + 1 < MONOTONY_RUN_THRESHOLD:
+    """Deterministically find a non-FAIL topology substitution breaking a monotony run."""
+    run_th = max(2, int(monotony_run_threshold))
+    if run_end - run_start + 1 < run_th:
         return {"needed": False, "repaired": True}
 
     target_idx = (run_start + run_end) // 2
@@ -180,7 +182,7 @@ def suggest_monotony_breaker(
         new_sigs = list(signatures)
         new_sigs[target_idx] = cand_sig
         new_max_run, _, _, _ = max_consecutive_run(new_sigs)
-        if new_max_run > MONOTONY_RUN_THRESHOLD - 1:
+        if new_max_run > run_th - 1:
             continue
         trial = copy.deepcopy(target_slide)
         trial["body"] = copy.deepcopy(c["ast_skeleton"])
@@ -232,8 +234,17 @@ def lint_deck_visual_rhythm(
     theme: dict[str, str] | None = None,
     theme_path: str | None = None,
     suggest_repairs: bool = True,
+    monotony_run_threshold: int = MONOTONY_RUN_THRESHOLD,
+    max_accent_ratio: float = EMPHASIS_OVERUSE_THRESHOLD,
+    risk_streak_threshold: int = RISK_STREAK_THRESHOLD,
+    slide_risk_ratio_threshold: float = SLIDE_RISK_RATIO_THRESHOLD,
 ) -> dict[str, Any]:
     """Audit deck-wide topology monotony and semantic emphasis overuse (pure deterministic)."""
+    run_th = max(2, int(monotony_run_threshold))
+    acc_th = max(0.0, min(1.0, float(max_accent_ratio)))
+    rsk_streak_th = max(1, int(risk_streak_threshold))
+    slide_rsk_th = max(0.0, min(1.0, float(slide_risk_ratio_threshold)))
+
     if not slides_ast:
         return {
             "verdict": "FAIL",
@@ -264,7 +275,7 @@ def lint_deck_visual_rhythm(
         total_slots += tot
         slide_risk_ratio = rsk / max(tot, 1)
         is_risk_dom = (
-            slide_risk_ratio >= SLIDE_RISK_RATIO_THRESHOLD
+            slide_risk_ratio >= slide_rsk_th
             or str((sl.get("body") or {}).get("emphasis", "")).lower() == "risk"
         )
         if is_risk_dom:
@@ -293,7 +304,7 @@ def lint_deck_visual_rhythm(
     issues: list[dict[str, Any]] = []
     monotony_breaker: dict[str, Any] = {"needed": False, "repaired": True}
 
-    if max_run_len >= MONOTONY_RUN_THRESHOLD:
+    if max_run_len >= run_th:
         issues.append({
             "code": "L3_DECK_TOPOLOGY_MONOTONY",
             "severity": "warning",
@@ -311,13 +322,14 @@ def lint_deck_visual_rhythm(
                 run_end=run_end,
                 theme=theme,
                 theme_path=theme_path,
+                monotony_run_threshold=run_th,
             )
 
-    if accent_ratio >= EMPHASIS_OVERUSE_THRESHOLD or risk_streak >= RISK_STREAK_THRESHOLD:
+    if accent_ratio >= acc_th or risk_streak >= rsk_streak_th:
         reasons: list[str] = []
-        if accent_ratio >= EMPHASIS_OVERUSE_THRESHOLD:
-            reasons.append(f"強調比率 {accent_ratio:.1%} ≥ {EMPHASIS_OVERUSE_THRESHOLD:.0%}")
-        if risk_streak >= RISK_STREAK_THRESHOLD:
+        if accent_ratio >= acc_th:
+            reasons.append(f"強調比率 {accent_ratio:.1%} ≥ {acc_th:.0%}")
+        if risk_streak >= rsk_streak_th:
             reasons.append(f"risk 優勢スライドが {risk_streak} 頁連続")
         issues.append({
             "code": "L3_DECK_EMPHASIS_OVERUSE",
@@ -342,9 +354,10 @@ def lint_deck_visual_rhythm(
             "risk_streak": risk_streak,
         },
         "thresholds": {
-            "monotony_run": MONOTONY_RUN_THRESHOLD,
-            "emphasis_overuse_ratio": EMPHASIS_OVERUSE_THRESHOLD,
-            "risk_streak": RISK_STREAK_THRESHOLD,
+            "monotony_run": run_th,
+            "emphasis_overuse_ratio": acc_th,
+            "risk_streak": rsk_streak_th,
+            "slide_risk_ratio": slide_rsk_th,
         },
         "per_slide_summary": per_slide,
         "monotony_breaker": monotony_breaker,

@@ -8,7 +8,7 @@ description: >-
 
 # Slide Logic Workflow（全 8 スキル・3 階建て統合オーケストレーター）
 
-`slide-stack` MCP サーバー（全 20 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
+`slide-stack` MCP サーバー（全 22 ツール）と 7 つの専門スキルを `./slide-work/` 共通中間データ契約で疎結合に連携させ、
 **発想 → 構成 → 根拠整備 → 2階 論証・欠損調査 → 1階 粒度 → 3階 コンパイル（SVG/HTML/PPTX）** を一気通貫で回す統合ガイドである。
 
 ## ルーティング表（ユーザーの現在地から最短ルートを選ぶ）
@@ -16,7 +16,7 @@ description: >-
 | 依頼内容・現在地 | 起動スキル | 入出力 |
 |---|---|---|
 | 目的/手段の整理・アイデア出し・前提疑い | `slide-ideation` | → `./slide-work/01_ideation.md` |
-| デッキ構成・主張連鎖 `C1→C2→C3`・頁設計 | `slide-outline-architect` | `01_ideation.md` → `02_outline.md`（`lint_outline` 必須） |
+| デッキ構成・主張連鎖 `C1→C2→C3`・頁設計・時間/枚数配分 | `slide-outline-architect` | `01_ideation.md` → `02_outline.md`（`lint_outline`・必要時 `allocate_deck_budget`） |
 | 雑多メモを1項目1命題＋事実/仮説分離・用語同期 | `slide-evidence-framer` | → `./glossary.json`, `03_briefs/slide_XX.json` |
 | 主張を支えきれるか検証・足りない穴の逆算・多段連鎖監査 | `slide-argument-solver`（2階） | `03_briefs/slide_XX.json` 更新（`l2_result`）＋ `solve_deck_argument` |
 | `Δσ(C)` 最大の欠損を狙い撃ちで調査 | `slide-gap-research` | `deficiencies` → `evaluate_argument_edits` 検証 |
@@ -50,7 +50,7 @@ description: >-
 
 ### Phase 3：1階 横の幾何学 Linter（`slide-logic-linter`）
 1. 各スライド・階層の並列要素に対して `lint_slide`（または `lint_outline`）を実行。
-2. 段差・包含・重複があれば `evaluate_rewrites` で実測採点して解消し、`l1_result` へ保存。
+2. 段差・包含・重複があれば `evaluate_rewrites` で実測採点して解消し、`l1_result` へ保存。数値・単位・算術の頁横断整合性は `audit_deck_numbers`（0 秒起動）で確認する。
 
 ### Phase 4：3階 再帰的レイアウト設計 ＆ コンパイル（`slide-blueprint-designer`）
 1. `suggest_slide_topology`（0秒起動）でレイアウト Prior × `l2_result` × `l1_result` から骨格候補を取得（未解消欠損は `[TBD: ...]` を誠実に保持）。

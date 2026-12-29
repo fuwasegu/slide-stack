@@ -79,3 +79,4 @@ description: >-
 - **`audit_mece_coverage`**：再正規化しない中心化 Gram 行列の有効ランク比（ME：言い換え水増し）と、参照観点 `ref_aspects` に対する被覆ギャップ比（CE：抜け漏れ Top-k 観点）を監査する。
 - **`lint_deck_flow`**：スライド全体の主張列に対し、飛躍比（`jump_ratio_q25`）・局所迂回比（`local_detours`）・頁横断重複・逆戻り（2層排他）・蛇行度を診断する。
 - **`lint_matrix_axes`**：3 階 `Matrix` を組む前に、重複列軸・重複列除去後 Two-Way ANOVA ズレセル・列内 1 AU 粒度ブレを事前検査する。
+- **`audit_deck_numbers`（0 秒起動・厳密有理数 `Fraction`）**：エージェントが文脈付きで抽出した `metric_ledger`（`entity`, `metric`, `period`, `value`, `unit`）・`charts`・`matrices`・`breakdowns`・`formulas` に対し、単位換算（`万円`/`億円`、`年`/`ヶ月` 等）・異次元混在・構成比 100% / 合計行・回収期間/増減率/ROI を厳密検算する（許容誤差は全引数で `0.0` まで調整可）。

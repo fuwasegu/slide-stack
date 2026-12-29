@@ -102,6 +102,12 @@ def test_monotony_detected_and_breaker_repairs_to_pass():
     assert any(i["code"] == "L3_DECK_TOPOLOGY_MONOTONY" for i in no_rep["issues"])
     assert no_rep["monotony_breaker"]["needed"] is False
 
+    # Custom threshold overrides default cleanly
+    relaxed = lint_deck_visual_rhythm(slides, monotony_run_threshold=5, max_accent_ratio=1.0)
+    assert relaxed["verdict"] == "PASS"
+    assert relaxed["thresholds"]["monotony_run"] == 5
+    assert relaxed["thresholds"]["emphasis_overuse_ratio"] == 1.0
+
 
 def test_emphasis_overuse_and_risk_streak_detected():
     t_tl = suggest_slide_topology("schedule", page_role="roadmap")["candidates"][0]

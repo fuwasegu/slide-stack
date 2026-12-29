@@ -67,8 +67,8 @@
 
 | 層 | 初回呼出時のロード対象 | 特徴 |
 |---|---|---|
-| **Layer 3（5 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動** |
-| **Layer 1（11 ツール）** | `Harrier 0.6B` のみ | Layer 2 の LLM センサーをロードしない |
+| **Layer 3（6 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動** |
+| **Layer 1（12 ツール）** | `Harrier 0.6B` のみ（`audit_deck_numbers` は 0 秒起動） | Layer 2 の LLM センサーをロードしない |
 | **Layer 2（4 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` は既定 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード |
 
 ---
@@ -128,6 +128,7 @@ $$\text{depth}_{\text{AU}}(x_i \mid p) = \frac{(\mathbf{e}(x_i) - \mathbf{e}(p))
    - **CE（網羅性）**：参照観点集合 $Q$ に対する最小距離平均をスライド内項目間距離中央値で無次元化した被覆ギャップ比と、最も遠い欠落観点ランキングを返す。
 3. **`lint_deck_flow`（Deck 全体軌跡）**：各頁主張ベクトル列に対し、$Q_{25}$ 基準の隣接飛躍比 `jump_ratio_q25`、局所迂回比 `(D[i-1,i] + D[i,i+1]) / (2 * D[i-1,i+1])`（異話題挿入の特定）、蛇行度（三角不等式により $\ge 1$）、および 2 層排他分割（Tier 1: 中心化類似度による頁横断重複 `RED` / Tier 2: 重複除外後の逆戻り `BT`）を算出する。
 4. **`lint_matrix_axes`（比較表の構造整合性）**：列平均距離圧縮比で重複列軸を検知し、重複列を仮除外したうえで Two-Way ANOVA 二重中心化残差 $\varepsilon_{rc} = X_{rc} - \mu - \alpha_r - \beta_c$ のエネルギー集中比 $E_{rc} = \|\varepsilon_{rc}\|_2^2 / (\mathrm{SS}_{\mathrm{resid}} / RC')$（平均値 `1.0`）を算出する。併せて各列の 1 AU 抽象度幅で列内粒度ブレを検査する。
+5. **`audit_deck_numbers`（厳密有理数・頁横断数値監査 / 0 秒起動）**：`fractions.Fraction` による単位換算（`JPY`/`USD`/`duration_month`/`work_hour`/`pct`/`pct_point`/`multiple`/個別カウント次元）を用い、①同一 `(entity, metric, period)` 間の数値矛盾、②異次元混在、③`Chart(stacked_bar)` 100% 検算・`Matrix` 合計行検算・`breakdowns` 検算、④ビジネス数式（`payback_months` / `reduction_pct` / `growth_pct` / `roi_pct`）を監査する。全許容誤差パラメータは `0.0`（厳密一致）まで調整可能。
 
 ---
 
@@ -250,6 +251,14 @@ PowerPoint 標準テーブル（`slide.shapes.add_table()`）は一切使用し�
 2. **`L3_DECK_EMPHASIS_OVERUSE`**：デッキ全体の意味強調比率 `accent_ratio >= 0.52` または `risk` 優勢スライドの連続長 `>= 3` を検知する。
 
 ※各スライドの占有率・本文フォント範囲は `per_slide_summary` に参考値として同梱するが、単一スライド制約（`L3_SPARSE_UNDERFILL` および `[8.8, 12.0] px` クランプ）との重複・交絡を避けるため合否判定規則には使用しない。
+
+### 5.6 発表時間・枚数予算の最適スライド配分 DP（`allocate_deck_budget`）
+
+ML 依存ゼロ・経験的閾値ゼロの純粋決定論（`mcp/slide_logic/layer3_deck_budget.py`）で、各スライドの価値 $v_i$・想定秒数 $t_i$・必須フラグ・DAG 前提依存（`requires_ids`）から、時間上限 $T_{\max}$・枚数上限 $K_{\max}$ の下での厳密最適解を算出する。
+
+1. **必須 DAG 前提閉包（`mandatory_closure`）**：`mandatory=True` のスライドから `requires_ids` を BFS で辿り、必須集合 $M_{\text{req}}$ を確定する。$M_{\text{req}}$ のみで予算を超過する場合は **`INFEASIBLE`** を返す。
+2. **厳密 2 次元 0-1 ナップサック DP**：残り予算に対して時間軸を GCD 圧縮した上で `dp[k][t]` を解き、全実行可能部分集合中の大域最適解を得る。
+3. **最大剰余法（Largest-Remainder）時間配分**：採用スライドの発話秒数を整数秒で配分し、$\sum a_i = T_{\max}$ を厳密保存する。
 
 ---
 

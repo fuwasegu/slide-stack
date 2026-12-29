@@ -11,8 +11,8 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_20_TOOLS = {
-    # Layer 1 (11)
+EXPECTED_22_TOOLS = {
+    # Layer 1 (12)
     "scan_unknown_terms",
     "get_glossary",
     "update_glossary",
@@ -24,17 +24,19 @@ EXPECTED_20_TOOLS = {
     "audit_mece_coverage",
     "lint_deck_flow",
     "lint_matrix_axes",
+    "audit_deck_numbers",
     # Layer 2 (4)
     "solve_argument",
     "evaluate_argument_edits",
     "export_argument_map",
     "solve_deck_argument",
-    # Layer 3 (5)
+    # Layer 3 (6)
     "suggest_slide_topology",
     "lint_slide_layout",
     "evaluate_layout_edits",
     "compile_slide",
     "lint_deck_visual_rhythm",
+    "allocate_deck_budget",
 }
 
 
@@ -49,12 +51,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_20_tools():
+def test_mcp_exposes_exact_22_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_20_TOOLS
+    assert names == EXPECTED_22_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 
@@ -83,6 +85,21 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
     assert comp["pptx_audit"]["table_count"] == 0
     rhythm = _call_tool_sync(mcp, "lint_deck_visual_rhythm", {"slides_ast": [slide]})
     assert rhythm["verdict"] in ("PASS", "WARN")
+    nums = _call_tool_sync(mcp, "audit_deck_numbers", {
+        "metric_ledger": [
+            {"slide": "S1", "entity": "案件", "metric": "費用", "period": "導入時", "value": 1200, "unit": "万円"},
+            {"slide": "S2", "entity": "案件", "metric": "費用", "period": "導入時", "value": 0.12, "unit": "億円"},
+        ],
+    })
+    assert nums["verdict"] == "PASS"
+    bud = _call_tool_sync(mcp, "allocate_deck_budget", {
+        "slides": [
+            {"id": "S1", "title": "結論", "est_sec": 30, "value": 40.0, "mandatory": True},
+            {"id": "S2", "title": "補足", "est_sec": 60, "value": 20.0},
+        ],
+        "time_budget_sec": 120,
+    })
+    assert bud["status"] == "OPTIMAL" and bud["total_allocated_sec"] == 120
 
     # Pure deterministic solve_deck_argument must also leave _l1 and _l2 unloaded
     dag_res = _call_tool_sync(mcp, "solve_deck_argument", {

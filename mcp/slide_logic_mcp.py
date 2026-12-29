@@ -12,13 +12,13 @@
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v0.3.0: 3-Layer Architecture — All 20 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.4.0: 3-Layer Architecture — All 22 Tools)
 
-1階（横の幾何学 Linter & 大域構造監査）・2階（縦の DF-QuAD 論証ソルバー & 多段 DAG ソルバー）・
-3階（再帰的 Compositional Slide Compiler & Deck 視覚リズム監査）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
+1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー）・
+3階（再帰的 Compositional Slide Compiler・Deck 視覚リズム監査・最適配分 DP）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
 
 3層独立 Lazy Load（厳守）:
-  - 3階ツール（15–19）および 2階 `solve_deck_argument`（既定 `check_edge_semantics=False`）:
+  - 3階ツール（15–20）、2階 `solve_deck_argument`（既定）、1階 `audit_deck_numbers`:
     純粋決定論的アルゴリズムのみ。Harrier も Qwen も一切ロードせず 0 秒起動。
   - 1階ツール（1–11） : 初回呼出時のみ Harrier 0.6B をロード。
   - 2階ツール（12–14）: 初回呼出時のみ Qwen3.5-2B をロード（--no-llm-sensor 時はロードしない）。
@@ -74,6 +74,9 @@ from slide_logic.layer1_geometry import (  # noqa: E402
     resolve_device,
     save_glossary_entries,
 )
+from slide_logic.layer1_numbers import (  # noqa: E402
+    audit_deck_numbers as _l1_audit_deck_numbers,
+)
 from slide_logic.layer2_argument import (  # noqa: E402
     ARGUMENT_HTML_TEMPLATE,
     ArgumentSolverEngine,
@@ -82,6 +85,9 @@ from slide_logic.layer2_argument import (  # noqa: E402
 )
 from slide_logic.layer2_deck_argument import (  # noqa: E402
     solve_deck_argument as _l2_solve_deck_argument,
+)
+from slide_logic.layer3_deck_budget import (  # noqa: E402
+    allocate_deck_budget as _l3_allocate_deck_budget,
 )
 from slide_logic.layer3_deck_rhythm import (  # noqa: E402
     lint_deck_visual_rhythm as _l3_lint_deck_visual_rhythm,
@@ -325,6 +331,33 @@ def build_mcp_server(holder: DualLazyEngineHolder):
         g = load_glossary(glossary_path, glossary)
         return eng.lint_matrix_axes(headers=headers, rows=rows, glossary=g, use_glossary=use_glossary)
 
+    @mcp.tool()
+    def audit_deck_numbers(
+        metric_ledger: list[dict[str, Any]] | None = None,
+        charts: list[dict[str, Any]] | None = None,
+        matrices: list[dict[str, Any]] | None = None,
+        breakdowns: list[dict[str, Any]] | None = None,
+        formulas: list[dict[str, Any]] | None = None,
+        conflict_rel_tol: float = 0.015,
+        sum_rel_tol: float = 0.01,
+        sum_abs_tol: float = 1.0,
+        formula_rel_tol: float = 0.02,
+        formula_abs_tol: float = 0.55,
+    ) -> dict[str, Any]:
+        """[Layer 1 / 0秒起動] 厳密有理数（Fraction）と次元単位変換で、頁間数値矛盾・単位次元混在・構成比/合計行不一致・ビジネス数式（回収期間/増減率/ROI）の算術矛盾を監査します。全許容誤差は 0.0 指定で厳密一致検査できます。"""
+        return _l1_audit_deck_numbers(
+            metric_ledger=metric_ledger,
+            charts=charts,
+            matrices=matrices,
+            breakdowns=breakdowns,
+            formulas=formulas,
+            conflict_rel_tol=conflict_rel_tol,
+            sum_rel_tol=sum_rel_tol,
+            sum_abs_tol=sum_abs_tol,
+            formula_rel_tol=formula_rel_tol,
+            formula_abs_tol=formula_abs_tol,
+        )
+
     # --- Layer 2 Tools (8-10) ---
     @mcp.tool()
     def solve_argument(
@@ -429,7 +462,7 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             layer1_engine=l1_eng,
         )
 
-    # --- Layer 3 Tools (15-19: Pure Deterministic, Zero ML Model Load) ---
+    # --- Layer 3 Tools (15-20: Pure Deterministic, Zero ML Model Load) ---
     @mcp.tool()
     def suggest_slide_topology(
         primary_logic: str,
@@ -502,13 +535,34 @@ def build_mcp_server(holder: DualLazyEngineHolder):
         theme: dict[str, str] | None = None,
         theme_path: str | None = None,
         suggest_repairs: bool = True,
+        monotony_run_threshold: int = 3,
+        max_accent_ratio: float = 0.52,
+        risk_streak_threshold: int = 3,
+        slide_risk_ratio_threshold: float = 0.35,
     ) -> dict[str, Any]:
-        """[Layer 3 / 0秒起動] デッキ全体の骨格単調さ（同一シグネチャ 3 頁以上連続）と意味強調色の過剰使用（accent_ratio ≥ 52% / risk 3 頁以上連続）を監査し、単調打破の代替トポロジーを提案します。"""
+        """[Layer 3 / 0秒起動] デッキ全体の骨格単調さ（同一シグネチャ連続）と意味強調色の過剰使用（accent_ratio / risk 連続）を監査し、単調打破の代替トポロジーを提案します。全閾値は引数で上書きできます。"""
         return _l3_lint_deck_visual_rhythm(
             slides_ast=slides_ast,
             theme=theme,
             theme_path=theme_path,
             suggest_repairs=suggest_repairs,
+            monotony_run_threshold=monotony_run_threshold,
+            max_accent_ratio=max_accent_ratio,
+            risk_streak_threshold=risk_streak_threshold,
+            slide_risk_ratio_threshold=slide_risk_ratio_threshold,
+        )
+
+    @mcp.tool()
+    def allocate_deck_budget(
+        slides: list[dict[str, Any]],
+        time_budget_sec: int,
+        max_slides: int | None = None,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] 発表時間予算・枚数上限・必須 DAG 閉包制約の下で、厳密 2 次元 0-1 ナップサック DP により本編採用スライドと Appendix 退避スライドを決定し、最大剰余法で整数秒の発話時間を総和保存配分します。"""
+        return _l3_allocate_deck_budget(
+            slides=slides,
+            time_budget_sec=time_budget_sec,
+            max_slides=max_slides,
         )
 
     return mcp
@@ -545,6 +599,41 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         assert any(i["code"] == "L3_DECK_TOPOLOGY_MONOTONY" for i in rhythm_mono["issues"])
         assert rhythm_mono["monotony_breaker"]["repaired"] is True
         assert rhythm_mono["monotony_breaker"]["new_max_run"] <= 2
+
+        # Exact rational deck numeric audit (zero ML load)
+        num_ok = _l1_audit_deck_numbers(
+            metric_ledger=[
+                {"slide": "S1", "entity": "案件", "metric": "費用", "period": "導入時", "value": 1200, "unit": "万円"},
+                {"slide": "S2", "entity": "案件", "metric": "費用", "period": "導入時", "value": 0.12, "unit": "億円"},
+            ]
+        )
+        assert num_ok["verdict"] == "PASS"
+        num_bad = _l1_audit_deck_numbers(
+            formulas=[
+                {"kind": "payback_months", "label": "回収", "initial_cost": {"value": 1200, "unit": "万円"}, "annual_benefit": {"value": 2400, "unit": "万円"}, "stated": {"value": 18, "unit": "ヶ月"}}
+            ]
+        )
+        assert num_bad["verdict"] == "WARN" and "NUM_FORMULA_CONFLICT" in num_bad["issue_codes"]
+
+        # Exact 2D 0-1 knapsack budget allocator (zero ML load)
+        bud = _l3_allocate_deck_budget(
+            slides=[
+                {"id": "S1", "title": "結論", "est_sec": 20, "value": 40.0, "mandatory": True},
+                {"id": "S2", "title": "豆知識", "est_sec": 20, "value": 30.0},
+                {"id": "S3", "title": "試算A", "est_sec": 50, "value": 56.0},
+                {"id": "S4", "title": "試算B", "est_sec": 50, "value": 56.0},
+                {"id": "S5", "title": "補足", "est_sec": 30, "value": 24.0},
+            ],
+            time_budget_sec=120,
+            max_slides=5,
+        )
+        assert bud["status"] == "OPTIMAL" and bud["selected_ids"] == ["S1", "S3", "S4"]
+        assert bud["total_allocated_sec"] == 120
+        bud_inf = _l3_allocate_deck_budget(
+            slides=[{"id": "S1", "est_sec": 80, "value": 10.0, "mandatory": True}],
+            time_budget_sec=30,
+        )
+        assert bud_inf["status"] == "INFEASIBLE"
 
         # Pure-deterministic Deck Argument DAG (zero ML load)
         launder_res = _l2_solve_deck_argument(
@@ -690,11 +779,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 20 MCP tools (Layer 1: 11 + Layer 2: 4 + Layer 3: 5) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 22 MCP tools (Layer 1: 12 + Layer 2: 4 + Layer 3: 6) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.3.0 (3-Layer, 20 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.4.0 (3-Layer, 22 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -735,7 +824,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.3.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.4.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 
