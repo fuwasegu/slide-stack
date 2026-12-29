@@ -67,7 +67,7 @@ dirs = [".agents/skills", ".claude/skills"]
 [skills.slide-stack]
 source = "github:fuwasegu/slide-stack"
 path = "skills/*"
-# ref = "main" または GitHub Release 作成後は version = "2" / "latest" も指定可能
+version = "0.1" # または "0.1.0" / "latest" / ref = "main"
 ```
 
 単体スキルのみ取り込む場合は `path` を省略できます：

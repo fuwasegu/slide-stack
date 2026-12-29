@@ -1,3 +1,3 @@
 """Slide Logic Skills v2.0 core package (Layer 1 Geometry, Layer 2 DF-QuAD, Layer 3 Compiler)."""
 
-__version__ = "2.0.0"
+__version__ = "0.1.0"
