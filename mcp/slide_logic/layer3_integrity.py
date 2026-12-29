@@ -145,7 +145,13 @@ def _iter_texts(obj: Any) -> Iterator[str]:
 
 def _norm_term(s: Any) -> str:
     nfkc = unicodedata.normalize("NFKC", str(s))
-    return re.sub(r"\s+", " ", nfkc.replace("\u3000", " ").strip()).casefold()
+    collapsed = re.sub(r"\s+", " ", nfkc.replace("\u3000", " ").strip())
+    cjk_tight = re.sub(
+        r"(?<=[\u3040-\u30FF\u4E00-\u9FFF])\s+(?=[\u3040-\u30FF\u4E00-\u9FFF])",
+        "",
+        collapsed,
+    )
+    return cjk_tight.casefold()
 
 
 def _normalize_glossary(glossary: list[Any] | dict[str, Any] | None) -> set[str]:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "slide-stack"
-version = "0.8.0"
+version = "0.8.1"
 description = "3-layer deterministic MCP server (Geometry Linter, DF-QuAD Argument Solver, Verified Slide Blueprint AST & Layout IR Compiler) and 8 Agent Skills for slide authoring."
 readme = "README.md"
 requires-python = ">=3.11"

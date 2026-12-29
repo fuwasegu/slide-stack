@@ -201,12 +201,16 @@ def test_glossary_formats_and_glossary_path(tmp_path: Path) -> None:
         "slide_id": "G1",
         "role": "main",
         "title": "用語テスト",
-        "terms_used": ["arr", "Annual\u3000Recurring  Revenue", "NRR", "Net Retention Rate"],
+        "terms_used": ["arr", "Annual\u3000Recurring  Revenue", "NRR", "Net Retention Rate", "倉庫\u3000管理システム"],
         "body": _card(),
     }]
     res_dict = audit_deck_integrity(
         slides,
-        glossary={"terms": [{"term": "ARR", "aliases": ["Annual Recurring Revenue"]}], "NRR": {"aliases": ["Net Retention Rate"]}},
+        glossary={
+            "terms": [{"term": "ARR", "aliases": ["Annual Recurring Revenue"]}],
+            "NRR": {"aliases": ["Net Retention Rate"]},
+            "WMS": {"aliases": ["倉庫管理システム"]},
+        },
     )
     assert res_dict["verdict"] == "PASS"
 

@@ -295,6 +295,108 @@ def suggest_contrast_fix(
     }
 
 
+def suggest_multi_bg_contrast_fix(
+    fg_hex: str,
+    bg_targets: list[tuple[str, float]],
+) -> dict[str, Any]:
+    """Compute a single 8-bit `#RRGGBB` fix satisfying ALL `(bg_hex, target_ratio)` pairs in 1 pass."""
+    fg = parse_hex_rgb8(fg_hex)
+    if fg is None or not bg_targets:
+        return {"fixable": False, "reason": "INVALID_HEX"}
+
+    parsed_targets: list[tuple[float, float]] = []
+    for bg_hex, target in bg_targets:
+        bg_rgb = parse_hex_rgb8(bg_hex)
+        if bg_rgb is None:
+            return {"fixable": False, "reason": "INVALID_HEX"}
+        parsed_targets.append((relative_luminance_rgb8(bg_rgb), float(target)))
+
+    def _all_ok(rgb: tuple[int, int, int]) -> bool:
+        l_fg = relative_luminance_rgb8(rgb)
+        return all(
+            contrast_ratio_from_luminance(l_fg, l_bg) >= tgt
+            for l_bg, tgt in parsed_targets
+        )
+
+    def _min_cr(rgb: tuple[int, int, int]) -> float:
+        l_fg = relative_luminance_rgb8(rgb)
+        return min(
+            contrast_ratio_from_luminance(l_fg, l_bg)
+            for l_bg, _ in parsed_targets
+        )
+
+    if _all_ok(fg):
+        return {
+            "fixable": True,
+            "already_ok": True,
+            "original_hex": rgb8_to_hex(fg),
+            "fixed_hex": rgb8_to_hex(fg),
+            "direction": "none",
+            "min_fixed_ratio": round(_min_cr(fg), 4),
+            "backgrounds_checked": len(parsed_targets),
+        }
+
+    candidates: list[tuple[float, str, tuple[int, int, int]]] = []
+    for direction, target_end, step in (
+        ("darken", (0.0, 0.0, 0.0), -1),
+        ("lighten", (255.0, 255.0, 255.0), 1),
+    ):
+        end_rgb = (int(target_end[0]), int(target_end[1]), int(target_end[2]))
+        if not _all_ok(end_rgb):
+            continue
+
+        def _interp(t: float, end: tuple[float, float, float] = target_end) -> tuple[int, int, int]:
+            return (
+                max(0, min(255, int(round(fg[0] * (1.0 - t) + end[0] * t)))),
+                max(0, min(255, int(round(fg[1] * (1.0 - t) + end[1] * t)))),
+                max(0, min(255, int(round(fg[2] * (1.0 - t) + end[2] * t)))),
+            )
+
+        lo, hi = 0.0, 1.0
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            if _all_ok(_interp(mid)):
+                hi = mid
+            else:
+                lo = mid
+
+        best = _interp(hi)
+        guard = 0
+        while not _all_ok(best) and guard < 256:
+            nxt = (
+                max(0, min(255, best[0] + step)),
+                max(0, min(255, best[1] + step)),
+                max(0, min(255, best[2] + step)),
+            )
+            if nxt == best:
+                break
+            best = nxt
+            guard += 1
+
+        if _all_ok(best):
+            candidates.append((hi, direction, best))
+
+    if not candidates:
+        return {
+            "fixable": False,
+            "reason": "IMPOSSIBLE_ACROSS_BACKGROUNDS",
+            "original_hex": rgb8_to_hex(fg),
+            "backgrounds_checked": len(parsed_targets),
+        }
+
+    candidates.sort(key=lambda x: x[0])
+    _, best_dir, best_rgb = candidates[0]
+    return {
+        "fixable": True,
+        "already_ok": False,
+        "original_hex": rgb8_to_hex(fg),
+        "fixed_hex": rgb8_to_hex(best_rgb),
+        "direction": best_dir,
+        "min_fixed_ratio": round(_min_cr(best_rgb), 4),
+        "backgrounds_checked": len(parsed_targets),
+    }
+
+
 def _load_raw_theme_file(theme_path: str) -> dict[str, Any]:
     p = Path(theme_path).expanduser()
     raw = json.loads(p.read_text(encoding="utf-8"))
@@ -348,14 +450,19 @@ def audit_deck_accessibility(
         if rgb is not None:
             parsed[k] = rgb
 
+    token_bg_targets: dict[str, list[tuple[str, float]]] = {}
+    failing_fg_tokens: set[str] = set()
+
     # 1. Text vs background pairs
     for fg_k, bg_k in TEXT_BG_SPECS:
         if fg_k in parsed and bg_k in parsed:
+            token_bg_targets.setdefault(fg_k, []).append((effective_theme[bg_k], aa_normal_ratio))
             cr = contrast_ratio_from_luminance(
                 relative_luminance_rgb8(parsed[fg_k]),
                 relative_luminance_rgb8(parsed[bg_k]),
             )
             if cr < aa_normal_ratio:
+                failing_fg_tokens.add(fg_k)
                 violations.append({
                     "code": "A11Y_TEXT_CONTRAST_FAIL",
                     "pair": f"{fg_k} on {bg_k}",
@@ -371,11 +478,13 @@ def audit_deck_accessibility(
     ui_specs = list(UI_BG_SPECS) + [(sk, bg_k) for sk in series_keys for bg_k in ("bg", "surface")]
     for fg_k, bg_k in ui_specs:
         if fg_k in parsed and bg_k in parsed:
+            token_bg_targets.setdefault(fg_k, []).append((effective_theme[bg_k], aa_large_ratio))
             cr = contrast_ratio_from_luminance(
                 relative_luminance_rgb8(parsed[fg_k]),
                 relative_luminance_rgb8(parsed[bg_k]),
             )
             if cr < aa_large_ratio:
+                failing_fg_tokens.add(fg_k)
                 violations.append({
                     "code": "A11Y_LARGE_OR_UI_CONTRAST_FAIL",
                     "pair": f"{fg_k} on {bg_k}",
@@ -456,11 +565,18 @@ def audit_deck_accessibility(
             3,
         )
 
+    token_fixes: dict[str, dict[str, Any]] = {
+        tok: suggest_multi_bg_contrast_fix(effective_theme[tok], token_bg_targets[tok])
+        for tok in sorted(failing_fg_tokens)
+        if tok in token_bg_targets
+    }
+
     issue_codes = sorted({v["code"] for v in violations})
     return {
         "verdict": "PASS" if not violations else "FAIL",
         "issue_codes": issue_codes,
         "violations": violations,
+        "token_fixes": token_fixes,
         "cvd_method": cvd_method,
         "cvd_min_delta_e": cvd_min_delta_e,
         "min_cvd_delta": None if min_pair_dist == math.inf else round(min_pair_dist, 2),

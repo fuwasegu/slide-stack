@@ -6,6 +6,7 @@
 
 - まずテキスト群を **`scan_unknown_terms(texts=..., glossary_path="./glossary.json")`** に通す（既存確認は `get_glossary`）。
 - 未定義語（`unknown_cards`）と意味が割れやすい語（`ambiguous_cards`）があれば、推測で埋めず **1 回にまとめて** ユーザーへ 1 行定義を確認する：
+  - `ambiguous_cards` に一般的なビジネス語が多く並ぶ場合は、**社内固有語（`unknown_cards`）を優先し、本当に文脈で解釈が割れる上位 3〜5 語だけに絞って** 質問する（対話テンポを損なわない）。
   - 回答を得たら **`update_glossary(glossary_path="./glossary.json", entries={...})`** で保存。
   - 「一般的な意味のままで OK」とされた語は `ignored_terms` 扱い。
 - 用語集に「Bの一部として行う〜」のような誘導的カンニング定義を書かない。

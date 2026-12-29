@@ -222,6 +222,42 @@ theorem contrastRatio_ordered_mono_hi {lo hi1 hi2 : Rat}
   rw [rmax_of_le hle1, rmin_of_le hle1, rmax_of_le hle2, rmin_of_le hle2]
   exact div_le_div_of_nonneg_right (Rat.add_le_add_right.mpr hh) (denom_pos hlo)
 
+theorem contrastRatio_ordered_antitone_lo {lo1 lo2 hi : Rat}
+    (hlo1 : 0 ≤ lo1) (hll : lo1 ≤ lo2) (hle2 : lo2 ≤ hi) :
+    contrastRatio lo2 hi ≤ contrastRatio lo1 hi := by
+  have hle1 : lo1 ≤ hi := Rat.le_trans hll hle2
+  unfold contrastRatio
+  rw [rmax_of_le hle2, rmin_of_le hle2, rmax_of_le hle1, rmin_of_le hle1]
+  have hd1 : 0 < lo1 + off := denom_pos hlo1
+  have hd2 : 0 < lo2 + off := denom_pos (Rat.le_trans hlo1 hll)
+  have hnum_nn : 0 ≤ hi + off := Rat.le_of_lt (denom_pos (Rat.le_trans (Rat.le_trans hlo1 hll) hle2))
+  have hden_le : lo1 + off ≤ lo2 + off := Rat.add_le_add_right.mpr hll
+  have hinv_le : (lo2 + off)⁻¹ ≤ (lo1 + off)⁻¹ := by
+    have hmul := mul_le_mul_nonneg_left (inv_nonneg_of_pos hd2) hden_le
+    have hleft : (lo2 + off)⁻¹ * (lo1 + off) ≤ 1 := by
+      rwa [Rat.mul_comm (lo2 + off)⁻¹ (lo2 + off), Rat.mul_inv_cancel _ (ne_zero_of_pos_r hd2)] at hmul
+    have hmul2 := mul_le_mul_nonneg_right (inv_nonneg_of_pos hd1) hleft
+    rw [Rat.one_mul, Rat.mul_assoc, Rat.mul_inv_cancel _ (ne_zero_of_pos_r hd1), Rat.mul_one] at hmul2
+    exact hmul2
+  rw [Rat.div_def, Rat.div_def]
+  exact mul_le_mul_nonneg_left hnum_nn hinv_le
+
+/-- **Multi-Background Darken Soundness**: passing against the darkest light-mode background
+    `l_lo` guarantees passing against every brighter background `b ≥ l_lo` simultaneously. -/
+theorem multi_bg_darken_sound {l_fg l_lo b target : Rat}
+    (hfg : 0 ≤ l_fg) (hle : l_fg ≤ l_lo) (hb : l_lo ≤ b)
+    (hpass : target ≤ contrastRatio l_fg l_lo) :
+    target ≤ contrastRatio l_fg b :=
+  Rat.le_trans hpass (contrastRatio_ordered_mono_hi hfg hle hb)
+
+/-- **Multi-Background Lighten Soundness**: passing against the brightest dark-mode background
+    `l_hi` guarantees passing against every darker background `b ≤ l_hi` simultaneously. -/
+theorem multi_bg_lighten_sound {b l_hi l_fg target : Rat}
+    (hb0 : 0 ≤ b) (hb : b ≤ l_hi) (hle : l_hi ≤ l_fg)
+    (hpass : target ≤ contrastRatio l_hi l_fg) :
+    target ≤ contrastRatio b l_fg :=
+  Rat.le_trans hpass (contrastRatio_ordered_antitone_lo hb0 hb hle)
+
 /-! ### 4. Universal WCAG AA Fixability Theorems -/
 
 /-- **Universal WCAG AA (4.5:1) Fixability Theorem**:

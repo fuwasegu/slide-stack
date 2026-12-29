@@ -3,7 +3,7 @@
 [![CI](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml/badge.svg)](https://github.com/fuwasegu/slide-stack/actions/workflows/ci.yml)
 
 > **スライド・提案書を「ごまかしゼロ・構造くっきり・数字ミスゼロ」に仕上げる、人間と AI の対話ツールキット。**
-> 入口のスキルは **`slide-stack` の 1 本だけ**。裏側に決定論的な **24 個の MCP 検証ツール** と **Lean 4 形式証明（445 定理）** を備え、
+> 入口のスキルは **`slide-stack` の 1 本だけ**。裏側に決定論的な **24 個の MCP 検証ツール** と **Lean 4 形式証明（448 定理）** を備え、
 > 決まった手順に従わなくても、**今困っていることだけを自然な言葉で投げるだけで動きます**。
 >
 > 最終的な PowerPoint / Google Slides / HTML 等への描画はホストエージェント（Claude Code 等）へ委譲し、
@@ -77,11 +77,11 @@ NEXT:
 ```toml
 [skills.slide-stack]
 repo = "https://github.com/fuwasegu/slide-stack.git"
-ref = "v0.8.0" # 公開から24時間以上経っていれば version = "0.8" も可
+ref = "v0.8.1" # 公開から24時間以上経っていれば version = "0.8" も可
 path = "skills/slide-stack"
 ```
 
-> **リリース直後（24時間以内）に `version = "0.8"` を使う場合**：`mise` の既定 `minimum_release_age` により最新リリースが弾かれることがあります。`ref = "v0.8.0"` のようにタグを直接指定するか、`MISE_MINIMUM_RELEASE_AGE=0 mise install` を実行してください（`mise >= 2026.12.8` 必須）。
+> **リリース直後（24時間以内）に `version = "0.8"` を使う場合**：`mise` の既定 `minimum_release_age` により最新リリースが弾かれることがあります。`ref = "v0.8.1"` のようにタグを直接指定するか、`MISE_MINIMUM_RELEASE_AGE=0 mise install` を実行してください（`mise >= 2026.12.8` 必須）。
 
 #### 方法 B：`install.sh` を使う
 
@@ -169,9 +169,9 @@ uv run --python 3.11 --with pytest --with numpy --with 'mcp>=1.2.0,<2' \
 
 ---
 
-## 形式証明（Lean 4 / Mathlib なし・`sorry` ゼロ・計 445 定理）
+## 形式証明（Lean 4 / Mathlib なし・`sorry` ゼロ・計 448 定理）
 
-`formal/` 配下に、3 層の中核となる数理不変条件を **純粋 Lean 4（`v4.37.1`・`Rat` 厳密有理数演算・Mathlib 非依存）** で形式証明しています。全 445 公開定理がエラー 0・警告 0・`sorry`/`axiom`/`admit` ゼロで型検査を通過しており、使用公理も Lean 標準公理 `[propext, Classical.choice, Quot.sound]` のみです。
+`formal/` 配下に、3 層の中核となる数理不変条件を **純粋 Lean 4（`v4.37.1`・`Rat` 厳密有理数演算・Mathlib 非依存）** で形式証明しています。全 448 公開定理がエラー 0・警告 0・`sorry`/`axiom`/`admit` ゼロで型検査を通過しており、使用公理も Lean 標準公理 `[propext, Classical.choice, Quot.sound]` のみです。
 
 | ファイル | 定理数 | 主な証明内容 |
 |---|---:|---|
@@ -185,7 +185,7 @@ uv run --python 3.11 --with pytest --with numpy --with 'mcp>=1.2.0,<2' \
 | [formal/SlideStack/Layer3Layout.lean](formal/SlideStack/Layer3Layout.lean) | 52 | キャンバス境界不変条件、フォント `[8.8, 12.0] px` クランプ、占有率 `[0,1]`、ガター付き長方形タイル非重複性 |
 | [formal/SlideStack/DeckRhythm.lean](formal/SlideStack/DeckRhythm.lean) | 25 | 連続ラン長境界、正規化エントロピー `[0,1]`、単調打破置換の健全性 |
 | [formal/SlideStack/DeckBudget.lean](formal/SlideStack/DeckBudget.lean) | 18 | 厳密 2 次元 0-1 ナップサック DP の大域最適性・達成可能性・最大剰余法の総和保存 |
-| [formal/SlideStack/DeckAccessibility.lean](formal/SlideStack/DeckAccessibility.lean) | 37 | WCAG 2.1 相対輝度・コントラスト比 `[1,21]`・対称性・**AA `4.5:1` / `3.0:1` 万能修復可能性定理**・AAA 不能反例・線形補間単調性 |
+| [formal/SlideStack/DeckAccessibility.lean](formal/SlideStack/DeckAccessibility.lean) | 40 | WCAG 2.1 相対輝度・コントラスト比 `[1,21]`・対称性・**AA `4.5:1` / `3.0:1` 万能修復可能性定理**・AAA 不能反例・線形補間単調性・**複数背景 1 発補正の健全性** |
 | [formal/SlideStack/DeckIntegrity.lean](formal/SlideStack/DeckIntegrity.lean) | 25 | `PASS` ⇔ 全ブロッカー空（健全性/完全性）、`List.Nodup` 重複ID同値性、BFS 到達可能性・辺追加単調性・孤立 Appendix 特徴付け |
 
 ---

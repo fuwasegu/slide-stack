@@ -205,3 +205,55 @@ def test_audit_detects_all_four_rules_and_theme_path(tmp_path: Path) -> None:
         cvd_min_delta_e=1.0,
     )
     assert "A11Y_CVD_CONFLICT" not in res_relaxed["issue_codes"]
+
+
+def test_suggest_multi_bg_token_fixes_one_pass() -> None:
+    # Multi-background regression: muted on bg (#FFFFFF) + surface (#F8FAFC) must resolve in 1 pass
+    res_bad = a11y.audit_deck_accessibility({"muted": "#9CA3AF"})
+    assert "muted" in res_bad["token_fixes"]
+    mfix = res_bad["token_fixes"]["muted"]
+    assert mfix["fixable"] is True
+    assert mfix["backgrounds_checked"] == 2
+    res_recheck = a11y.audit_deck_accessibility({"muted": mfix["fixed_hex"]})
+    assert res_recheck["verdict"] == "PASS"
+
+    # Dark-mode multi-background (bg + surface) 1-pass lighten fix
+    dark_bad = {
+        "bg": "#0F172A", "surface": "#1E293B", "ink": "#F8FAFC", "muted": "#475569",
+        "border_strong": "#94A3B8", "primary": "#93C5FD", "recommendation": "#5EEAD4",
+        "risk": "#F97316", "warn": "#FACC15",
+    }
+    res_dark = a11y.audit_deck_accessibility(dark_bad, merge_default_theme=False)
+    dfix = res_dark["token_fixes"]["muted"]
+    assert dfix["fixable"] is True and dfix["direction"] == "lighten"
+    dark_fixed = dict(dark_bad, muted=dfix["fixed_hex"])
+    assert a11y.audit_deck_accessibility(dark_fixed, merge_default_theme=False)["verdict"] == "PASS"
+
+    # Conflicting black + white backgrounds simultaneously impossible at 4.5:1
+    imp = a11y.suggest_multi_bg_contrast_fix("#808080", [("#000000", 4.5), ("#FFFFFF", 4.5)])
+    assert imp["fixable"] is False and imp["reason"] == "IMPOSSIBLE_ACROSS_BACKGROUNDS"
+
+    # Invalid inputs and already-passing case
+    assert a11y.suggest_multi_bg_contrast_fix("bad", [("#FFFFFF", 4.5)])["fixable"] is False
+    assert a11y.suggest_multi_bg_contrast_fix("#000000", [])["fixable"] is False
+    assert a11y.suggest_multi_bg_contrast_fix("#000000", [("bad", 4.5)])["fixable"] is False
+    ok = a11y.suggest_multi_bg_contrast_fix("#1E293B", [("#FFFFFF", 4.5), ("#F8FAFC", 4.5)])
+    assert ok["fixable"] is True and ok["already_ok"] is True and ok["direction"] == "none"
+
+    # Randomized 200 multi-bg light & dark cases: 100% 1-pass satisfaction & idempotence
+    rng = random.Random(20261230)
+    for idx in range(200):
+        fg = f"#{rng.randint(0, 255):02X}{rng.randint(0, 255):02X}{rng.randint(0, 255):02X}"
+        if idx % 2 == 0:
+            # Light backgrounds (L_bg >= ~0.85)
+            bgs = [("#FFFFFF", 4.5), ("#F8FAFC", 4.5), ("#F1F5F9", 4.5)]
+        else:
+            # Dark backgrounds
+            bgs = [("#0F172A", 4.5), ("#1E293B", 4.5)]
+        fix = a11y.suggest_multi_bg_contrast_fix(fg, bgs)
+        assert fix["fixable"] is True
+        fx = fix["fixed_hex"]
+        for bg, tgt in bgs:
+            assert a11y.contrast_ratio_hex(fx, bg) >= tgt
+        again = a11y.suggest_multi_bg_contrast_fix(fx, bgs)
+        assert again["already_ok"] is True and again["fixed_hex"] == fx
