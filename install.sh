@@ -134,6 +134,6 @@ else
 EOF
 fi
 echo ""
-echo "==> Optional offline self-test (all 25 tools + 3-layer lazy load, no model download):"
+echo "==> Optional offline self-test (all 26 tools + 3-layer lazy load, no model download):"
 echo "    uv run \"${MCP_SCRIPT}\" --self-test --demo"
 echo "    uv run \"${MCP_SCRIPT}\" --self-test --demo --no-llm-sensor"

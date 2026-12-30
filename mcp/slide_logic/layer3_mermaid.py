@@ -12,6 +12,7 @@ Supported views (`mode`):
   - `deck`      : Multi-slide argument DAG (support/attack edges, paradoxes, bottlenecks, minimal fix)
   - `hierarchy` : Bullet / outline abstraction tree (clustering subgraphs, granularity & overlap marks)
   - `flow`      : Deck story progression, topic jumps, time budget, and Main vs Appendix closure
+  - `story`     : Interactive story skeleton (filled / hypothesis / empty beats, causal leaps, concerns, unassigned pool)
   - `auto`      : Deterministically infers the view from `data` keys
 """
 
@@ -42,7 +43,7 @@ MERMAID_RESERVED_IDS: frozenset[str] = frozenset(
     }
 )
 
-VALID_MODES: frozenset[str] = frozenset({"auto", "argument", "deck", "hierarchy", "flow"})
+VALID_MODES: frozenset[str] = frozenset({"auto", "argument", "deck", "hierarchy", "flow", "story"})
 VALID_DIRECTIONS: frozenset[str] = frozenset({"TD", "LR"})
 
 CLASS_DEFS: dict[str, str] = {
@@ -202,6 +203,8 @@ def _invalid_response(mode: Any, error: str) -> dict[str, Any]:
 
 def detect_mermaid_mode(data: dict[str, Any]) -> str | None:
     """Deterministically infer the most appropriate Mermaid view from `data` keys."""
+    if "story_beats" in data:
+        return "story"
     if "claim" in data and "target_slide_id" not in data and "slides" not in data:
         return "argument"
     if (
@@ -270,7 +273,12 @@ def _build_argument_view(
     claim_nid = sanitize_mermaid_id("CLAIM", used, prefix="C")
     node_id_map["CLAIM"] = claim_nid
     score_suffix = f" ({sigma_pct}/100)" if sigma_pct is not None else ""
-    claim_lbl = sanitize_mermaid_label(f"結論: {claim_raw or '(主張未指定)'}{score_suffix}", max_len=max_label_len + 8)
+    claim_base = claim_raw or "(主張未指定)"
+    if claim_base.startswith(("結論:", "結論：")):
+        claim_text = f"{claim_base}{score_suffix}"
+    else:
+        claim_text = f"結論: {claim_base}{score_suffix}"
+    claim_lbl = sanitize_mermaid_label(claim_text, max_len=max_label_len + 8)
     lines.append(f'  {claim_nid}(["{claim_lbl}"])')
 
     if verdict == "PASS":
@@ -1170,6 +1178,176 @@ def _build_flow_view(
 
 
 # ===========================================================================
+# View 5: Story Skeleton (Interactive Story Builder)
+# ===========================================================================
+def _build_story_view(
+    data: dict[str, Any],
+    direction: str,
+    max_label_len: int,
+    include_styles: bool,
+) -> tuple[int, int, int, int, dict[str, str], list[str], dict[str, Any]]:
+    used: set[str] = set()
+    node_id_map: dict[str, str] = {}
+    class_assignments: list[tuple[str, str]] = []
+    lines: list[str] = [f"flowchart {direction}"]
+
+    theme_raw = str(data.get("theme") or "(主題未指定)").strip()
+    pattern_label = str(data.get("pattern_label") or data.get("pattern") or "ストーリー").strip()
+    verdict = str(data.get("verdict") or "").upper()
+    deficit = int(data.get("deficit_total") or 0)
+    readiness_pct = int(data.get("readiness_pct") or 0)
+
+    story_beats: list[dict[str, Any]] = [b for b in (data.get("story_beats") or []) if isinstance(b, dict)]
+    active_leaps: list[dict[str, Any]] = [lp for lp in (data.get("active_leaps") or []) if isinstance(lp, dict)]
+    leap_pairs: set[tuple[str, str]] = {(str(lp.get("prereq", "")), str(lp.get("target", ""))) for lp in active_leaps}
+    leap_prereq_ids: set[str] = {p for p, _ in leap_pairs if p}
+    unaddressed_concerns: list[dict[str, Any]] = [
+        c for c in (data.get("unaddressed_concerns") or []) if isinstance(c, dict)
+    ]
+    unassigned_frags: list[dict[str, Any]] = [
+        f for f in (data.get("unassigned_fragments") or []) if isinstance(f, dict)
+    ]
+
+    nodes_emitted = 0
+    edges_emitted = 0
+    subgraphs_emitted = 0
+    highlight_count = 0
+
+    grounded_cnt = 0
+    hyp_cnt = 0
+    empty_req_cnt = 0
+
+    beat_ids_ordered: list[str] = []
+    for idx, b in enumerate(story_beats):
+        bid = str(b.get("id") or f"B{idx + 1}")
+        beat_ids_ordered.append(bid)
+        nid = sanitize_mermaid_id(bid, used, prefix="B")
+        node_id_map[bid] = nid
+        lbl_raw = str(b.get("label") or bid)
+        lvl = int(b.get("level") or 0)
+        req = bool(b.get("required", False))
+        f_cnt = len(b.get("fragment_ids") or b.get("fragments") or [])
+        cnt_suffix = f" ({f_cnt}件)" if f_cnt > 0 else ""
+
+        is_last = idx == len(story_beats) - 1
+        if lvl >= 2:
+            grounded_cnt += 1
+            badge = "[確定] "
+            cls = "claimPass" if (is_last and verdict == "READY") else "fact"
+        elif lvl == 1:
+            hyp_cnt += 1
+            badge = "[仮説のみ] "
+            cls = "hypothesis"
+            highlight_count += 1
+        elif req or bid in leap_prereq_ids:
+            empty_req_cnt += 1
+            badge = "[空・要ヒアリング] "
+            cls = "gap"
+            highlight_count += 1
+        else:
+            badge = "[任意・空] "
+            cls = "appendix"
+
+        lbl = sanitize_mermaid_label(f"{badge}{lbl_raw}{cnt_suffix}", max_len=max_label_len + 8)
+        if is_last and verdict == "READY":
+            lines.append(f'  {nid}(["{lbl}"])')
+        else:
+            lines.append(f'  {nid}["{lbl}"]')
+        class_assignments.append((nid, cls))
+        nodes_emitted += 1
+
+    # Prerequisite DAG edges (fallback to sequential if no prereqs declared anywhere)
+    has_any_prereq = any(bool(b.get("prereqs")) for b in story_beats)
+    if has_any_prereq:
+        for b in story_beats:
+            bid = str(b.get("id") or "")
+            if bid not in node_id_map:
+                continue
+            for pre in b.get("prereqs") or []:
+                p_str = str(pre)
+                if p_str not in node_id_map or p_str == bid:
+                    continue
+                if (p_str, bid) in leap_pairs:
+                    lines.append(f'  {node_id_map[p_str]} -.->|"抜かし⚠"| {node_id_map[bid]}')
+                    highlight_count += 1
+                else:
+                    lines.append(f"  {node_id_map[p_str]} --> {node_id_map[bid]}")
+                edges_emitted += 1
+    else:
+        for i in range(len(beat_ids_ordered) - 1):
+            lines.append(f"  {node_id_map[beat_ids_ordered[i]]} --> {node_id_map[beat_ids_ordered[i + 1]]}")
+            edges_emitted += 1
+
+    # Unaddressed stakeholder concerns -> risk_counter if present, else final beat
+    concern_target_id: str | None = None
+    if "risk_counter" in node_id_map:
+        concern_target_id = node_id_map["risk_counter"]
+    elif beat_ids_ordered:
+        concern_target_id = node_id_map[beat_ids_ordered[-1]]
+
+    for idx_c, c in enumerate(unaddressed_concerns):
+        cid = str(c.get("id") or f"C{idx_c + 1}")
+        cnid = sanitize_mermaid_id(f"CON_{cid}", used, prefix="C")
+        node_id_map[f"CONCERN_{cid}"] = cnid
+        clbl = sanitize_mermaid_label(f"[未対応の懸念] {c.get('text') or cid}", max_len=max_label_len + 6)
+        lines.append(f'  {cnid}["{clbl}"]')
+        class_assignments.append((cnid, "attack"))
+        nodes_emitted += 1
+        highlight_count += 1
+        if concern_target_id is not None:
+            lines.append(f'  {cnid} -.->|"要回答"| {concern_target_id}')
+            edges_emitted += 1
+
+    # Floating unassigned fragments pool
+    if unassigned_frags:
+        sg_id = sanitize_mermaid_id("SG_POOL", used, prefix="SG")
+        lines.append(f'  subgraph {sg_id}["{sanitize_mermaid_label(f"未分類の断片 ({len(unassigned_frags)}件)", max_len=36)}"]')
+        subgraphs_emitted += 1
+        for idx_f, f in enumerate(unassigned_frags):
+            fid = str(f.get("id") or f"F{idx_f + 1}")
+            fnid = sanitize_mermaid_id(f"FRAG_{fid}", used, prefix="F")
+            node_id_map[f"FRAG_{fid}"] = fnid
+            flbl = sanitize_mermaid_label(str(f.get("text") or fid), max_len=max_label_len)
+            lines.append(f'    {fnid}["{flbl}"]')
+            class_assignments.append((fnid, "appendix"))
+            nodes_emitted += 1
+            highlight_count += 1
+        lines.append("  end")
+
+    _append_styles(lines, class_assignments, include_styles)
+
+    theme_short = sanitize_mermaid_label(theme_raw, max_len=30)
+    headline = f"つまり：「{theme_short}」のストーリー骨格（{pattern_label}・達成度 {readiness_pct}%）"
+    if verdict == "READY":
+        status_label = "骨組み完成・スライド詳細作成へ進める"
+    elif verdict == "NEEDS_GROUNDING":
+        status_label = f"根拠の裏付け待ち（残り {deficit} 箇所）"
+    else:
+        status_label = f"骨格の穴あり（残り {deficit} 問で完成）"
+
+    bullets: list[str] = [
+        f"パート状況：確定 {grounded_cnt} / 仮説のみ {hyp_cnt} / 空（要ヒアリング） {empty_req_cnt}"
+    ]
+    if active_leaps:
+        bullets.append(f"論理の飛び：{len(active_leaps)} 箇所（前提が空のまま先のパートが書かれています）")
+    if unaddressed_concerns:
+        bullets.append(f"未対応の懸念：{len(unaddressed_concerns)} 件")
+    if unassigned_frags:
+        bullets.append(f"未分類の断片：{len(unassigned_frags)} 件")
+    next_qs = list(data.get("next_questions") or [])
+    if next_qs and isinstance(next_qs[0], dict) and next_qs[0].get("question_ja"):
+        bullets.append(f"次に聞くべきこと：{next_qs[0]['question_ja']}")
+
+    tldr = {
+        "headline": headline,
+        "status_label": status_label,
+        "bullet_points": bullets,
+        "one_liner": _make_one_liner(headline, status_label),
+    }
+    return nodes_emitted, edges_emitted, subgraphs_emitted, highlight_count, node_id_map, lines, tldr
+
+
+# ===========================================================================
 # Public Entry Point
 # ===========================================================================
 def export_logic_mermaid(
@@ -1185,7 +1363,7 @@ def export_logic_mermaid(
 
     norm_mode = str(mode or "auto").strip().lower()
     if norm_mode not in VALID_MODES:
-        return _invalid_response(mode, f"未知の mode '{mode}' です。auto / argument / deck / hierarchy / flow のいずれかを指定してください。")
+        return _invalid_response(mode, f"未知の mode '{mode}' です。auto / argument / deck / hierarchy / flow / story のいずれかを指定してください。")
 
     if norm_mode == "auto":
         inferred = detect_mermaid_mode(data)
@@ -1213,6 +1391,10 @@ def export_logic_mermaid(
         )
     elif resolved_mode == "hierarchy":
         n_cnt, e_cnt, sg_cnt, hl_cnt, id_map, lines, tldr = _build_hierarchy_view(
+            data, norm_dir, max_label_len, include_styles
+        )
+    elif resolved_mode == "story":
+        n_cnt, e_cnt, sg_cnt, hl_cnt, id_map, lines, tldr = _build_story_view(
             data, norm_dir, max_label_len, include_styles
         )
     else:

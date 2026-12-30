@@ -512,3 +512,111 @@ def test_flow_view_raw_bfs_orphan_and_slide_texts() -> None:
     assert jump_res["mode"] == "flow"
     parsed_j = assert_valid_mermaid_flowchart(jump_res["mermaid"])
     assert len(parsed_j["nodes"]) == 2 and len(parsed_j["edges"]) == 1
+
+
+def test_mermaid_stats_deficiencies_and_edge_branches() -> None:
+    # Exact invalid stats check
+    inv = export_logic_mermaid({}, mode="auto")
+    assert inv["stats"] == {"node_count": 0, "edge_count": 0, "subgraph_count": 0, "highlight_count": 0}
+
+    # Exact deck stats, empty claim/target fallbacks, bool scores rejected, deficiency translations
+    arg_w = export_logic_mermaid(
+        {
+            "claim": "",
+            "verdict": "FAIL",
+            "sigma_claim": True,
+            "items": [],
+            "deficiencies": [
+                {"type": "MISSING_WARRANT", "target": "w1", "delta_sigma": 0.08},
+            ],
+        },
+        mode="argument",
+    )
+    assert arg_w["stats"] == {"node_count": 1, "edge_count": 0, "subgraph_count": 0, "highlight_count": 0}
+    assert "因果" in " ".join(arg_w["tldr"]["bullet_points"])
+    assert "説得力 " not in arg_w["tldr"]["status_label"]
+
+    arg_weak = export_logic_mermaid(
+        {
+            "claim": "案A",
+            "verdict": "PASS",
+            "items": [],
+            "deficiencies": [{"type": "WEAK_EVIDENCE", "delta_sigma": 0.0}],
+        },
+        mode="argument",
+    )
+    assert "定量データ補強" in " ".join(arg_weak["tldr"]["bullet_points"])
+
+    arg_fb = export_logic_mermaid(
+        {
+            "claim": "案B",
+            "items": [{"id": "a", "text": "懸念1", "role": "attack"}],
+            "deficiencies": [{"type": "CUSTOM_ISSUE", "detail": "σ(C)とΔσを確認"}],
+        },
+        mode="argument",
+    )
+    assert arg_fb["stats"]["highlight_count"] == 1
+    assert "懸念・反論：1 件" in " ".join(arg_fb["tldr"]["bullet_points"])
+    _assert_no_internal_jargon(arg_fb["tldr"])
+
+    # Exact deck stats + code-based paradox + blank fix slide_id ignored
+    dk = export_logic_mermaid(
+        {
+            "slides": [{"id": "A", "claim": "前提"}, {"id": "B", "claim": "結論"}],
+            "edges": [{"src": "A", "dst": "B", "kind": "support"}],
+            "target_slide_id": "B",
+            "paradoxes": [{"code": "SIGN_CONFLICT_PATH", "slide_id": "A"}],
+            "minimal_fixes": [{"slide_id": ""}],
+        },
+        mode="deck",
+    )
+    assert dk["stats"] == {"node_count": 2, "edge_count": 1, "subgraph_count": 0, "highlight_count": 1}
+    assert "賛成と反対" in " ".join(dk["tldr"]["bullet_points"])
+
+    # Exact outline stats
+    ol = export_logic_mermaid(
+        {
+            "results": [
+                {"path": "P", "parent": "P", "status": "PASS", "nodes_summary": [{"text": "X", "status": "ok"}, {"text": "Y", "status": "too_abstract"}]},
+            ]
+        },
+        mode="hierarchy",
+    )
+    assert ol["stats"] == {"node_count": 3, "edge_count": 2, "subgraph_count": 0, "highlight_count": 1}
+
+    # Exact 60s formatting boundary in flow view
+    fl = export_logic_mermaid(
+        {
+            "budget_result": {
+                "time_budget_sec": 60,
+                "total_allocated_sec": 60,
+                "main_deck": [{"id": "M1", "title": "結論", "allocated_sec": 60}],
+                "appendix_slides": [{"id": "A1", "title": "補足", "est_sec": True}],
+            }
+        },
+        mode="flow",
+    )
+    assert "(1分)" in fl["mermaid"]
+    assert fl["stats"] == {"node_count": 2, "edge_count": 0, "subgraph_count": 2, "highlight_count": 0}
+
+    # Story view exact stats + self-prereq skipped + concern fallback text + hyp badge
+    st = export_logic_mermaid(
+        {
+            "theme": "T",
+            "verdict": "INCOMPLETE",
+            "deficit_total": 3,
+            "readiness_pct": 25,
+            "story_beats": [
+                {"id": "b1", "label": "B1", "required": True, "level": 1, "prereqs": ["b1"], "fragment_ids": ["f1"]},
+                {"id": "b2", "label": "B2", "required": True, "level": 0, "prereqs": ["b1"], "fragment_ids": []},
+            ],
+            "unaddressed_concerns": [{"id": "c1", "text": ""}],
+            "next_questions": [],
+        },
+        mode="story",
+    )
+    assert_valid_mermaid_flowchart(st["mermaid"])
+    assert st["stats"] == {"node_count": 3, "edge_count": 2, "subgraph_count": 0, "highlight_count": 3}
+    assert "[仮説のみ] B1 (1件)" in st["mermaid"]
+    assert "[未対応の懸念] c1" in st["mermaid"]
+

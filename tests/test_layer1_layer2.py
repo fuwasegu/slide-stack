@@ -11,7 +11,7 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_25_TOOLS = {
+EXPECTED_26_TOOLS = {
     # Layer 1 (12)
     "scan_unknown_terms",
     "get_glossary",
@@ -31,7 +31,7 @@ EXPECTED_25_TOOLS = {
     "export_argument_map",
     "solve_deck_argument",
     "find_minimal_argument_fix",
-    # Layer 3 (8 — Blueprint AST / Layout IR / A11y / Integrity / Mermaid; rendering delegated to host agent)
+    # Layer 3 (9 — Blueprint AST / Layout IR / A11y / Integrity / Mermaid / Story; rendering delegated to host agent)
     "suggest_slide_topology",
     "lint_slide_layout",
     "evaluate_layout_edits",
@@ -40,6 +40,7 @@ EXPECTED_25_TOOLS = {
     "audit_deck_accessibility",
     "audit_deck_integrity",
     "export_logic_mermaid",
+    "audit_story_skeleton",
 }
 
 
@@ -54,12 +55,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_25_tools():
+def test_mcp_exposes_exact_26_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_25_TOOLS
+    assert names == EXPECTED_26_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 
@@ -108,6 +109,12 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
         "mode": "auto",
     })
     assert mm["verdict"] == "OK" and mm["mode"] == "hierarchy" and mm["mermaid"].startswith("flowchart ")
+
+    st = _call_tool_sync(mcp, "audit_story_skeleton", {
+        "theme": "社内検索AI導入",
+        "fragments": [{"id": "F1", "text": "AI検索を入れたい", "beat": "solution", "evidence_type": "hypothesis"}],
+    })
+    assert st["verdict"] == "INCOMPLETE" and "STORY_UNSUPPORTED_LEAP" in st["issue_codes"]
 
     # Pure deterministic solve_deck_argument must also leave _l1 and _l2 unloaded
     dag_res = _call_tool_sync(mcp, "solve_deck_argument", {

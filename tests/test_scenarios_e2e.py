@@ -1,7 +1,8 @@
 """Comprehensive real-world multi-industry E2E scenario tests (CI-runnable, zero HF/GPU weights).
 
-Exercises 8 executive deck scenarios across Clean Hard-Negative, Multi-Defect Broken,
-and Closed-Loop Auto-Repair flows combining Layers 1, 2, and 3 deterministically:
+Exercises 12 executive deck scenarios across Clean Hard-Negative, Multi-Defect Broken,
+Multi-Turn Interactive Story Building, and Closed-Loop Auto-Repair flows combining
+Layers 1, 2, and 3 deterministically:
   1. Executive CapEx Approval (units + laundering + undefeated attack + minimal fix + budget)
   2. SaaS Pricing & GTM Strategy (MECE + deck flow + matrix axes + knapsack DP + rhythm break)
   3. Legacy DX Migration & Risk Governance (negative-path attack slide + paradox + emphasis overuse)
@@ -10,6 +11,10 @@ and Closed-Loop Auto-Repair flows combining Layers 1, 2, and 3 deterministically
   6. Incident Postmortem & Prevention (refuted upstream zombie chain + glossary + AU lint)
   7. M&A / Partnership DD (5-slide DAG + mandatory DAG closure + orphan detection)
   8. Product Roadmap Cut (12->7 slides / 480s exact DP + Largest-Remainder + rhythm + PPTX)
+  9. Interactive SaaS Story-to-Deck Approval (3-turn story convergence -> deck DAG/fix/numbers/a11y + Mermaid)
+ 10. Research & Case Patterns to Budget Flow Mermaid (auto-ranking -> orphan appendix fix + flow Mermaid)
+ 11. Custom Postmortem Diamond DAG & Hierarchy Mermaid (optional prereq closure -> outline + hierarchy Mermaid)
+ 12. Concept Pitch & Mechanism to Argument Mermaid (optional grounding semantics -> L2 repair + argument Mermaid)
 """
 
 from __future__ import annotations
@@ -18,11 +23,16 @@ import slide_logic_mcp as srv
 from slide_logic.layer1_numbers import audit_deck_numbers
 from slide_logic.layer2_deck_argument import solve_deck_argument
 from slide_logic.layer2_fix_search import find_minimal_argument_fix
+from slide_logic.layer3_accessibility import audit_deck_accessibility
 from slide_logic.layer3_deck_budget import allocate_deck_budget
 from slide_logic.layer3_deck_rhythm import lint_deck_visual_rhythm
+from slide_logic.layer3_integrity import audit_deck_integrity
+from slide_logic.layer3_mermaid import export_logic_mermaid
 from slide_logic.layer3_priors import suggest_slide_topology
 from slide_logic.layer3_schema import CANVAS_H, CANVAS_W
 from slide_logic.layer3_solver import evaluate_layout_edits, lint_and_solve_slide
+from slide_logic.layer3_story import audit_story_skeleton
+from test_unit_logic_mermaid import _assert_no_internal_jargon, assert_valid_mermaid_flowchart
 
 
 def _it(iid: str, role: str, ev: str, w: float = 0.85, rebuts: str | None = None) -> dict:
@@ -346,3 +356,283 @@ def test_scenario_8_product_roadmap_12_to_7_knapsack_and_layout_ir():
     for s in deck:
         ir = lint_and_solve_slide(s)["layout_ir"]
         assert 8.79 <= ir["metrics"]["min_body_font_px"] <= ir["metrics"]["max_body_font_px"] <= 12.01
+
+
+def test_scenario_9_interactive_saas_story_to_deck_approval():
+    """3-turn story convergence -> deck DAG/minimal fix -> numbers/integrity/a11y + Mermaid."""
+    theme = "社内ナレッジ検索AIの導入"
+    goal = "来期予算1,500万円の承認を得る"
+    concerns = [{"id": "C_SEC", "text": "機密情報の漏洩リスク"}]
+
+    # Turn 0: solution-first leap + hypothesis + floating memo
+    t0_frags = [
+        {"id": "F1", "text": "社内Wikiに検索AIを導入したい", "beat": "solution", "evidence_type": "qualitative"},
+        {"id": "F2", "text": "問い合わせ工数が半減しそう", "beat": "evidence_roi", "evidence_type": "hypothesis"},
+        {"id": "F3", "text": "情シスの一次対応が逼迫しているらしい", "beat": "", "evidence_type": "hypothesis"},
+    ]
+    s0 = audit_story_skeleton(theme, goal, t0_frags, pattern="formal_proposal", audience_concerns=concerns)
+    assert s0["verdict"] == "INCOMPLETE" and "STORY_UNSUPPORTED_LEAP" in s0["issue_codes"]
+    assert s0["next_questions"][0]["target_id"] == "problem"
+    m0 = export_logic_mermaid(s0, mode="auto")
+    assert m0["mode"] == "story" and '-.->|"抜かし⚠"|' in m0["mermaid"]
+    assert_valid_mermaid_flowchart(m0["mermaid"])
+    _assert_no_internal_jargon(m0["tldr"])
+
+    # Turn 1: fill problem (quant), context (qual), next_action (qual) -> leap cleared
+    t1_frags = t0_frags + [
+        {"id": "F4", "text": "重複質問が月420件・月180時間消費", "beat": "problem", "evidence_type": "quantitative"},
+        {"id": "F5", "text": "社内規程・仕様書が前年比3倍に増加", "beat": "context", "evidence_type": "qualitative"},
+        {"id": "F6", "text": "4月に開発部50名で1ヶ月PoCを実施", "beat": "next_action", "evidence_type": "qualitative"},
+    ]
+    s1 = audit_story_skeleton(theme, goal, t1_frags, pattern="formal_proposal", audience_concerns=concerns)
+    assert s1["deficit_total"] < s0["deficit_total"]
+    assert "STORY_UNSUPPORTED_LEAP" not in s1["issue_codes"]
+    m1 = export_logic_mermaid(s1, mode="story")
+    assert_valid_mermaid_flowchart(m1["mermaid"])
+
+    # Turn 2: address concern, ground ROI, assign floating memo -> READY
+    t2_frags = [dict(f) for f in t1_frags]
+    t2_frags[2]["beat"] = "root_cause"
+    t2_frags += [
+        {"id": "F7", "text": "権限継承と監査ログで漏洩防止", "beat": "risk_counter", "evidence_type": "qualitative", "addresses_concerns": ["C_SEC"]},
+        {"id": "F8", "text": "類似導入で年換算2,100万円相当の工数削減試算", "beat": "evidence_roi", "evidence_type": "quantitative"},
+    ]
+    s2 = audit_story_skeleton(theme, goal, t2_frags, pattern="formal_proposal", audience_concerns=concerns)
+    assert s2["verdict"] == "READY" and s2["deficit_total"] == 0 and s2["readiness_pct"] == 100
+    m2 = export_logic_mermaid(s2, mode="auto")
+    assert "骨組み完成" in m2["tldr"]["status_label"]
+    assert_valid_mermaid_flowchart(m2["mermaid"])
+    _assert_no_internal_jargon(m2["tldr"])
+
+    # Downstream deck DAG + minimal fix + deck Mermaid
+    deck_slides = [
+        _sl("S1", "重複質問が月180時間発生", [_it("e1", "support", "hypothesis", 0.9)]),
+        _sl("S2", "社内検索AIを導入すべき", [_it("a1", "attack", "qualitative", 0.45)]),
+    ]
+    deck_edges = [{"src": "S1", "dst": "S2", "kind": "support", "weight": 0.9}]
+    deck_res = solve_deck_argument(deck_slides, deck_edges, "S2")
+    assert deck_res["verdict"] == "FAIL"
+    fix_res = find_minimal_argument_fix(deck_slides, deck_edges, "S2")
+    assert fix_res["status"] == "OPTIMAL"
+    mm_deck = export_logic_mermaid({"slides": deck_slides, "edges": deck_edges, "deck_result": deck_res, "fix_result": fix_res}, mode="auto")
+    assert mm_deck["mode"] == "deck" and "[最短修正]" in mm_deck["mermaid"]
+    assert_valid_mermaid_flowchart(mm_deck["mermaid"])
+    _assert_no_internal_jargon(mm_deck["tldr"])
+
+    # Numbers + Integrity + Accessibility gates
+    num_res = audit_deck_numbers(
+        metric_ledger=[
+            {"slide": "S1", "entity": "検索AI", "metric": "投資額", "period": "来期", "value": 1500, "unit": "万円"},
+            {"slide": "S2", "entity": "検索AI", "metric": "投資額", "period": "来期", "value": 0.15, "unit": "億円"},
+        ]
+    )
+    assert num_res["verdict"] == "PASS"
+    int_res = audit_deck_integrity(
+        slides=[
+            {"slide_id": "M1", "role": "main", "title": "結論", "references": ["A1"], "body": {"type": "Chart", "unit": "万円", "source": "情シス集計"}},
+            {"slide_id": "A1", "role": "appendix", "title": "詳細内訳", "references": [], "body": {"type": "Card", "text": "部署別件数"}},
+        ]
+    )
+    assert int_res["verdict"] == "PASS"
+    assert audit_deck_accessibility()["verdict"] == "PASS"
+
+
+def test_scenario_10_research_and_case_patterns_to_budget_flow_mermaid():
+    """Auto-ranked research_report & case_driven -> budget DP + orphan appendix fix + flow Mermaid."""
+    rs = audit_story_skeleton(
+        "離職原因調査報告",
+        "改善優先順位の合意",
+        fragments=[
+            {"id": "r1", "text": "全社員アンケート範囲", "beat": "context", "evidence_type": "qualitative"},
+            {"id": "r2", "text": "回答320件で評価不満が42%", "beat": "findings", "evidence_type": "quantitative"},
+            {"id": "r3", "text": "フィードバック頻度が鍵", "beat": "insight", "evidence_type": "qualitative"},
+            {"id": "r4", "text": "月次1on1制度を導入", "beat": "solution", "evidence_type": "qualitative"},
+        ],
+        pattern="auto",
+    )
+    assert rs["pattern"] == "research_report" and rs["verdict"] == "READY"
+    assert_valid_mermaid_flowchart(export_logic_mermaid(rs, mode="auto")["mermaid"])
+
+    cs = audit_story_skeleton(
+        "店舗DX事例横展開",
+        "2店舗パイロット承認",
+        fragments=[
+            {"id": "c1", "text": "A支店で売上15%増", "beat": "precedent", "evidence_type": "quantitative"},
+            {"id": "c2", "text": "在庫可視化が欠品削減の要因", "beat": "insight", "evidence_type": "qualitative"},
+            {"id": "c3", "text": "B/C支店へ段階適用", "beat": "solution", "evidence_type": "qualitative"},
+            {"id": "c4", "text": "Q2から2ヶ月検証", "beat": "next_action", "evidence_type": "qualitative"},
+        ],
+        pattern="auto",
+    )
+    assert cs["pattern"] == "case_driven" and cs["verdict"] == "READY"
+    assert_valid_mermaid_flowchart(export_logic_mermaid(cs, mode="auto")["mermaid"])
+
+    bud = allocate_deck_budget(
+        slides=[
+            {"id": "M1", "title": "調査目的", "est_sec": 60, "value": 80, "mandatory": True},
+            {"id": "M2", "title": "調査結果", "est_sec": 90, "value": 95, "mandatory": True},
+            {"id": "M3", "title": "提言", "est_sec": 90, "value": 90, "mandatory": True},
+            {"id": "A1", "title": "自由記述一覧", "est_sec": 60, "value": 20},
+        ],
+        time_budget_sec=240,
+        max_slides=3,
+    )
+    assert bud["status"] == "OPTIMAL" and bud["appendix_ids"] == ["A1"]
+
+    # Broken: orphan appendix A1 flagged in flow Mermaid
+    int_bad = audit_deck_integrity(
+        slides=[
+            {"slide_id": "M1", "role": "main", "title": "調査目的", "references": []},
+            {"slide_id": "M2", "role": "main", "title": "調査結果", "references": []},
+            {"slide_id": "M3", "role": "main", "title": "提言", "references": []},
+            {"slide_id": "A1", "role": "appendix", "title": "自由記述一覧", "references": []},
+        ]
+    )
+    assert int_bad["verdict"] == "FAIL"
+    mm_bad = export_logic_mermaid({"budget_result": bud, "integrity_result": int_bad}, mode="flow")
+    assert "[迷子Appendix] A1:" in mm_bad["mermaid"]
+    assert_valid_mermaid_flowchart(mm_bad["mermaid"])
+
+    # Fixed: M2 references A1 -> orphan cleared
+    int_ok = audit_deck_integrity(
+        slides=[
+            {"slide_id": "M1", "role": "main", "title": "調査目的", "references": []},
+            {"slide_id": "M2", "role": "main", "title": "調査結果", "references": ["A1"]},
+            {"slide_id": "M3", "role": "main", "title": "提言", "references": []},
+            {"slide_id": "A1", "role": "appendix", "title": "自由記述一覧", "references": []},
+        ]
+    )
+    assert int_ok["verdict"] == "PASS"
+    mm_ok = export_logic_mermaid(
+        {
+            "slides": [{"id": "M2", "references": ["A1"]}],
+            "budget_result": bud,
+            "integrity_result": int_ok,
+        },
+        mode="flow",
+    )
+    assert "[迷子Appendix]" not in mm_ok["mermaid"]
+    assert '-.->|"参照"|' in mm_ok["mermaid"]
+    assert_valid_mermaid_flowchart(mm_ok["mermaid"])
+
+
+def test_scenario_11_custom_postmortem_diamond_dag_and_hierarchy_mermaid():
+    """Custom diamond postmortem DAG (with optional prereq closure) -> L1 lint_outline + hierarchy Mermaid."""
+    postmortem_beats = [
+        {"id": "inc", "label": "発生事象", "required": True, "require_grounding": True, "prereqs": []},
+        {"id": "tech", "label": "技術原因", "required": True, "prereqs": ["inc"]},
+        {"id": "ops", "label": "運用原因", "required": False, "prereqs": ["inc"]},
+        {"id": "fix", "label": "恒久対策", "required": True, "prereqs": ["tech", "ops"]},
+        {"id": "verify", "label": "再発防止検証", "required": True, "require_grounding": True, "prereqs": ["fix"]},
+    ]
+    # Because `fix` (required) depends on `ops` (optional), `ops` is promoted into transitive required closure
+    r0 = audit_story_skeleton(
+        "決済障害の再発防止報告",
+        "恒久対策の合意",
+        custom_beats=postmortem_beats,
+        fragments=[{"id": "f_fix", "text": "フェイルオーバー自動化", "beat": "fix", "evidence_type": "qualitative"}],
+    )
+    assert r0["verdict"] == "INCOMPLETE" and "STORY_UNSUPPORTED_LEAP" in r0["issue_codes"]
+    # Both `tech` and `ops` (promoted via transitive closure!) directly unblock `fix`
+    assert [q["target_id"] for q in r0["next_questions"][:3]] == ["tech", "ops", "inc"]
+    mm0 = export_logic_mermaid(r0, mode="auto")
+    assert_valid_mermaid_flowchart(mm0["mermaid"])
+
+    # Fill all nodes strictly decreasing deficit -> READY
+    cur_frags = [{"id": "f_fix", "text": "フェイルオーバー自動化", "beat": "fix", "evidence_type": "qualitative"}]
+    cur = r0
+    for step in range(r0["deficit_total"]):
+        q = cur["next_questions"][0]
+        cur_frags.append({"id": f"p_{step}", "text": f"{q['label']}確認済み", "beat": q["target_id"], "evidence_type": "quantitative"})
+        nxt = audit_story_skeleton("決済障害の再発防止報告", "恒久対策の合意", custom_beats=postmortem_beats, fragments=cur_frags)
+        assert nxt["deficit_total"] < cur["deficit_total"]
+        cur = nxt
+    assert cur["verdict"] == "READY"
+    assert_valid_mermaid_flowchart(export_logic_mermaid(cur, mode="auto")["mermaid"])
+
+    # Hand off to Layer 1 lint_outline (offline DemoEmbedder) -> hierarchy Mermaid
+    holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
+    l1 = holder.get_layer1()
+    md = "# 障害再発防止\n- 技術対策\n  - 自動フェイルオーバー\n  - 監視閾値見直し\n- 運用対策\n  - 変更レビュー必須化\n  - 障害訓練の定例化\n"
+    lo = l1.lint_outline(md, glossary={})
+    mm_h = export_logic_mermaid(lo, mode="auto")
+    assert mm_h["mode"] == "hierarchy" and mm_h["direction"] == "TD"
+    assert_valid_mermaid_flowchart(mm_h["mermaid"])
+    _assert_no_internal_jargon(mm_h["tldr"])
+
+
+def test_scenario_12_concept_pitch_and_mechanism_to_argument_mermaid():
+    """concept_pitch optional-grounding semantics + mechanism_discussion -> L2 repair + argument Mermaid."""
+    # Optional `evidence_roi` left EMPTY stays READY
+    cp_ready = audit_story_skeleton(
+        "次世代サポート構想",
+        "構想フェーズ着手承認",
+        pattern="concept_pitch",
+        fragments=[
+            {"id": "v", "text": "待ち時間ゼロ体験", "beat": "vision", "evidence_type": "qualitative"},
+            {"id": "p", "text": "平均応答42分", "beat": "problem", "evidence_type": "quantitative"},
+            {"id": "s", "text": "AI一次対応の刷新", "beat": "solution", "evidence_type": "qualitative"},
+            {"id": "n", "text": "来月ワークショップ開催", "beat": "next_action", "evidence_type": "qualitative"},
+        ],
+    )
+    assert cp_ready["verdict"] == "READY"
+
+    # Once `evidence_roi` is populated with ONLY a hypothesis, it honestly flags NEEDS_GROUNDING
+    cp_hyp = audit_story_skeleton(
+        "次世代サポート構想",
+        "構想フェーズ着手承認",
+        pattern="concept_pitch",
+        fragments=[
+            {"id": "v", "text": "待ち時間ゼロ体験", "beat": "vision", "evidence_type": "qualitative"},
+            {"id": "p", "text": "平均応答42分", "beat": "problem", "evidence_type": "quantitative"},
+            {"id": "s", "text": "AI一次対応の刷新", "beat": "solution", "evidence_type": "qualitative"},
+            {"id": "e", "text": "満足度が上がりそう", "beat": "evidence_roi", "evidence_type": "hypothesis"},
+            {"id": "n", "text": "来月ワークショップ開催", "beat": "next_action", "evidence_type": "qualitative"},
+        ],
+    )
+    assert cp_hyp["verdict"] == "NEEDS_GROUNDING"
+    assert cp_hyp["next_questions"][0]["target_id"] == "evidence_roi"
+
+    # mechanism_discussion READY check
+    md_res = audit_story_skeleton(
+        "API基盤構成討議",
+        "認証方式の合意",
+        pattern="mechanism_discussion",
+        fragments=[
+            {"id": "m1", "text": "対象API 12本", "beat": "context", "evidence_type": "qualitative"},
+            {"id": "m2", "text": "OIDC+mTLS案", "beat": "solution", "evidence_type": "qualitative"},
+            {"id": "m3", "text": "運用負荷とのトレードオフ", "beat": "risk_counter", "evidence_type": "qualitative"},
+            {"id": "m4", "text": "本日方式決定", "beat": "next_action", "evidence_type": "qualitative"},
+        ],
+    )
+    assert md_res["verdict"] == "READY"
+    assert_valid_mermaid_flowchart(export_logic_mermaid(md_res, mode="auto")["mermaid"])
+
+    # Layer 2 FAIL -> evaluate_argument_edits PASS -> argument Mermaid transitions claimFail -> claimPass
+    holder = srv.DualLazyEngineHolder("demo", "demo", demo=True, no_llm_sensor=True)
+    l2 = holder.get_layer2()
+    base_items = [
+        {"id": "d0", "text": "平均応答42分で解約率悪化", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "problem_urgency"},
+        {"id": "d1", "text": "一次解決率20%改善見込み", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "solution_efficacy"},
+        {"id": "d2", "text": "初期投資2,500万円で予算超過", "evidence_type": "quantitative", "role_override": "attack", "pillar_override": "feasibility_cost"},
+    ]
+    fail_res = l2.solve_argument("次世代サポートを来月全社導入すべき", base_items)
+    assert fail_res["verdict"] == "FAIL"
+    mm_fail = export_logic_mermaid(fail_res, mode="argument")
+    assert "claimFail" in mm_fail["mermaid"]
+    assert_valid_mermaid_flowchart(mm_fail["mermaid"])
+    _assert_no_internal_jargon(mm_fail["tldr"])
+
+    pass_res = l2.solve_argument(
+        "まず検証PoCを実施すべき",
+        [
+            {"id": "d0", "text": "平均応答42分で解約率悪化", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "problem_urgency"},
+            {"id": "d1", "text": "一次解決率20%改善見込み", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "solution_efficacy"},
+            {"id": "d2", "text": "PoC費用300万円で予算枠内", "evidence_type": "quantitative", "role_override": "support", "pillar_override": "feasibility_cost"},
+        ],
+    )
+    assert pass_res["verdict"] == "PASS"
+    mm_pass = export_logic_mermaid(pass_res, mode="argument")
+    assert "claimPass" in mm_pass["mermaid"]
+    assert_valid_mermaid_flowchart(mm_pass["mermaid"])
+    _assert_no_internal_jargon(mm_pass["tldr"])

@@ -17,6 +17,19 @@
 
 ---
 
+## 1.5 対話的ストーリー組み立てループ（0 秒起動・数理ガイド）
+
+主題・ゴールと断片メモしかない上流段階では、AI が感覚で質問せず **`audit_story_skeleton`**（0 秒起動・ML 不要）＋ **`export_logic_mermaid(mode="story")`** で毎ターン決定論的に進める。
+
+1. **断片の抽出（推測の格上げ禁止）**：会話やメモから `theme`、`goal`、聞き手が気にする `audience_concerns`、各 `fragments` を抽出する。裏付け未確認のものは必ず `evidence_type: "hypothesis"` に入れる。
+2. **骨格診断**：`audit_story_skeleton(theme=..., goal=..., fragments=..., audience_concerns=..., pattern="auto", max_questions=3)` を実行。
+   - `pattern="auto"` のときは適合度上位 2 型をユーザーに軽く確認する。
+3. **穴あき図の提示**：`export_logic_mermaid(data=story_res, mode="auto")` を呼び、「確定（青）・仮説のみ（黄点線）・空（橙点線）・論理の飛び（⚠）・未対応の懸念（赤点線）・未分類断片」が一目でわかる図と平易な要約を返す。
+4. **最大 3 問ずつの質問収束**：`next_questions` の上位 2〜3 問（論理の飛びを塞ぐ上流パートが最優先）だけを自然な日本語で聞く。回答を受けたら断片を更新して再実行する（不足数 `deficit_total` が毎ターン厳密に減り、有限回で `READY` に到達）。
+5. **完了後の引き継ぎ**：`verdict == "READY"` になったら、そのまま `lint_outline` → `solve_argument` / `solve_deck_argument` へ自然に移行する。
+
+---
+
 ## 2. デッキ構成・ストーリー設計
 
 ### 6 種の話の組み立て型（Deck Story Patterns）

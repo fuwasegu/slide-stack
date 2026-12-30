@@ -68,7 +68,7 @@
 
 | 層 | 初回呼出時のロード対象 | 特徴 |
 |---|---|---|
-| **Layer 3（8 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動**（最終描画はホストエージェントへ委譲） |
+| **Layer 3（9 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動**（最終描画はホストエージェントへ委譲） |
 | **Layer 1（12 ツール）** | `Harrier 0.6B` のみ（`audit_deck_numbers` は 0 秒起動） | Layer 2 の LLM センサーをロードしない |
 | **Layer 2（5 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` 既定・`find_minimal_argument_fix` は 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード。`find_minimal_argument_fix` は符号付き到達可能性と極性単調性に基づく厳密 Branch-and-Bound で最小コスト修正集合（または `UNFIXABLE` / `STRUCTURALLY_BLOCKED`）を 0 秒で算出 |
 
@@ -285,7 +285,11 @@ ML 依存ゼロ・経験的閾値ゼロの純粋決定論（`mcp/slide_logic/lay
 
 ### 5.9 論理構造 Mermaid 図解 ＆ 平易要約（`export_logic_mermaid`）
 
-純粋決定論（`mcp/slide_logic/layer3_mermaid.py`、標準ライブラリのみ・ML/`numpy` 非依存）で、メモ・構成・各層の検証結果を **構文安全な Mermaid `flowchart TD|LR`** と **内部専門用語を含まない「つまり何？」要約（`tldr`）** へ変換する。4 モード（`argument` / `deck` / `hierarchy` / `flow`）＋自動判定（`auto`）に対応し、全ノード/サブグラフ ID の ASCII 化・Mermaid 予約語（16 語）回避・一意割当および全ラベルの二重引用符・HTML タグ・改行エスケープを厳密に行う。
+純粋決定論（`mcp/slide_logic/layer3_mermaid.py`、標準ライブラリのみ・ML/`numpy` 非依存）で、メモ・構成・各層の検証結果を **構文安全な Mermaid `flowchart TD|LR`** と **内部専門用語を含まない「つまり何？」要約（`tldr`）** へ変換する。5 モード（`argument` / `deck` / `hierarchy` / `flow` / `story`）＋自動判定（`auto`）に対応し、全ノード/サブグラフ ID の ASCII 化・Mermaid 予約語（16 語）回避・一意割当および全ラベルの二重引用符・HTML タグ・改行エスケープを厳密に行う。
+
+### 5.10 対話的ストーリー骨格監査 ＆ 有限回収束質問キュー（`audit_story_skeleton`）
+
+純粋決定論（`mcp/slide_logic/layer3_story.py`、標準ライブラリのみ・ML/`numpy` 非依存）で、曖昧な主題・ゴール・断片情報・聞き手の懸念から上流ストーリー構築を数理的に誘導する。6 種の組み込みストーリー型（および非巡回 `custom_beats` DAG）に対し、①厳密有理数 `Fraction` の適合度 F1 ランキング、②4 段階認識論ラティス（`EMPTY < HYPOTHESIS_ONLY < GROUNDED_QUAL < GROUNDED_QUANT`、`max` join で単調）、③前提空欄のまま先が埋まった論理の飛び（`STORY_UNSUPPORTED_LEAP`）、④リアプノフ不足ポテンシャル `deficit_total`（各回答で厳密減少 ⇒ 有限回で `READY` 到達）、⑤下流の飛びを塞ぐ上流優先の質問キュー（`next_questions`）を算出する。
 
 ---
 
