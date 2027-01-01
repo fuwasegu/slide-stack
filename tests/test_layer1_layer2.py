@@ -11,7 +11,7 @@ from pathlib import Path
 import slide_logic_mcp as srv
 
 
-EXPECTED_26_TOOLS = {
+EXPECTED_28_TOOLS = {
     # Layer 1 (12)
     "scan_unknown_terms",
     "get_glossary",
@@ -25,13 +25,14 @@ EXPECTED_26_TOOLS = {
     "lint_deck_flow",
     "lint_matrix_axes",
     "audit_deck_numbers",
+    "audit_title_body_grounding",
     # Layer 2 (5)
     "solve_argument",
     "evaluate_argument_edits",
     "export_argument_map",
     "solve_deck_argument",
     "find_minimal_argument_fix",
-    # Layer 3 (9 — Blueprint AST / Layout IR / A11y / Integrity / Mermaid / Story; rendering delegated to host agent)
+    # Layer 3 (10 — Blueprint AST / Layout IR / A11y / Integrity / Mermaid / Story / Verbalization; rendering delegated to host agent)
     "suggest_slide_topology",
     "lint_slide_layout",
     "evaluate_layout_edits",
@@ -41,6 +42,7 @@ EXPECTED_26_TOOLS = {
     "audit_deck_integrity",
     "export_logic_mermaid",
     "audit_story_skeleton",
+    "lint_verbalization",
 }
 
 
@@ -55,12 +57,12 @@ def _call_tool_sync(mcp, name: str, args: dict):
     return result
 
 
-def test_mcp_exposes_exact_26_tools():
+def test_mcp_exposes_exact_28_tools():
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
-    assert names == EXPECTED_26_TOOLS
+    assert names == EXPECTED_28_TOOLS
     assert holder._l1 is None and holder._l2 is None
 
 
@@ -116,6 +118,12 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
     })
     assert st["verdict"] == "INCOMPLETE" and "STORY_UNSUPPORTED_LEAP" in st["issue_codes"]
 
+    vb = _call_tool_sync(mcp, "lint_verbalization", {
+        "title": "現状の課題",
+        "items": ["業務を大幅に効率化する"],
+    })
+    assert vb["verdict"] == "WARN" and "VERB_TOPIC_ONLY_HEADING" in vb["issue_codes"]
+
     # Pure deterministic solve_deck_argument must also leave _l1 and _l2 unloaded
     dag_res = _call_tool_sync(mcp, "solve_deck_argument", {
         "slides": [
@@ -151,6 +159,8 @@ def test_three_layer_independent_lazy_load(tmp_path: Path):
 
     ls = _call_tool_sync(mcp, "lint_slide", {"parent": "売上拡大", "items": ["新規獲得", "継続率改善", "単価向上"]})
     assert ls["item_count"] == 3
+    tb = _call_tool_sync(mcp, "audit_title_body_grounding", {"title": "売上拡大", "body_items": ["新規獲得", "継続率改善"]})
+    assert tb["pythagoras_err"] < 1e-9
     assert holder._l1 is not None
     assert holder._l2 is None, "Layer 1 MUST NOT load Layer 2 LLM Scorer!"
 

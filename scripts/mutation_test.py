@@ -1,4 +1,4 @@
-"""Pure-stdlib shadow AST mutation tester for all 15 `mcp/slide_logic/` modules.
+"""Pure-stdlib shadow AST mutation tester for all 16 `mcp/slide_logic/` modules.
 
 Never mutates repository files in-place. Each worker maintains its own copied `mcp/`
 shadow directory, runs pytest with `SLIDE_STACK_MCP_DIR=<shadow>` and `PYTHONPATH=<shadow>`,
@@ -47,6 +47,7 @@ MODULE_TEST_MAP: dict[str, list[str]] = {
     "layer3_integrity.py": ["tests/test_unit_layer3_integrity.py"],
     "layer3_mermaid.py": ["tests/test_unit_logic_mermaid.py"],
     "layer3_story.py": ["tests/test_unit_layer3_story.py"],
+    "layer3_verbalization.py": ["tests/test_unit_layer3_verbalization.py"],
     "layer3_solver.py": ["tests/test_unit_layer3.py", "tests/test_layer3_solver.py"],
 }
 
@@ -482,6 +483,7 @@ def main() -> None:
             "layer3_integrity.py",
             "layer3_mermaid.py",
             "layer3_story.py",
+            "layer3_verbalization.py",
             "layer3_schema.py",
             "layer3_linter.py",
         ]

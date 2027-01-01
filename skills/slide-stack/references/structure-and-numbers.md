@@ -49,3 +49,16 @@
 - `formulas`：`payback_months`（投資回収期間）、`reduction_pct`（削減率）、`growth_pct`（成長率）、`roi_pct`（ROI）の厳密検算
 
 すべての許容誤差パラメータは明示指定でき、`0.0` にすれば完全一致検査になる。
+
+---
+
+## 5. 言語化密度チェック ＆ タイトル↔ボディ接地確認
+
+コンサルのレビューで指摘されやすい「言語化が足りない」箇所を、役割決め打ちなしで検査する。
+
+1. **`lint_verbalization`**（0 秒起動・ML 不要）：
+   - 既定（汎用モード）は、**① ラベル止め見出し（`VERB_TOPIC_ONLY_HEADING`）** と **② アンカー不在の曖昧語/逃げ動詞（`VERB_UNANCHORED_MODIFIER` / `VERB_NON_COMMITTAL_ACTION`）** だけを検査する（数値・比較基準・期限・決定事項・具体成果物が同じ文にあれば誤検知しない）。
+   - **スロット検査は決め打ちしない**：その案件・ページで本当に必要な独自要素があるときだけ `required_slots`（＋厳密判定するなら `filled_slots`）を渡す。定番ページ用に任意プリセット `role_preset`（`roadmap` / `decision` / `problem` / `proposal` / `risk`）もオプトインで使える。
+2. **`audit_title_body_grounding`**（Layer 1 / `Harrier 0.6B`）：
+   - タイトルがボディ項目群でどれだけ説明されているかを、クロスモデル安定な部分空間直交残差 `subspace_resid ∈ [0, 1]` と抽象度差 `au_gap_au` で返す（`OK` / `REVIEW` / `WARN` ヒント、全閾値は引数で上書き可）。
+   - 「話題は近いが因果が飛躍している」ケースの最終判定は、必ず 2 階 **`solve_argument`** と併用する。

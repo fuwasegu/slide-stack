@@ -228,3 +228,38 @@ def test_2pt_calibrated_mece_total_collapse_and_deck_flow_guards():
         assert bt_allow[0]["bookend_echo"] is True and bt_allow[0]["level"] == "OK"
     if bt_strict:
         assert bt_strict[0]["bookend_echo"] is False
+
+
+def test_audit_title_body_grounding_invariants_and_thresholds() -> None:
+    from slide_logic.layer1_geometry import DemoEmbedder, SlideLogicEngine
+
+    eng = SlideLogicEngine(DemoEmbedder())
+
+    # Empty guards
+    assert eng.audit_title_body_grounding("", ["項目1"])["status"] == "EMPTY"
+    assert eng.audit_title_body_grounding("見出し", [])["status"] == "EMPTY"
+
+    # Normal multi-bullet check + exact Pythagoras identity + range [0, 1]
+    res = eng.audit_title_body_grounding(
+        "段階的CRM移行がコストとリスク両面で最適案である",
+        ["初期費用1,800万円で予算枠内", "パイロット部署で受注率12%向上", "現場負荷を半分以下に抑制"],
+    )
+    assert res["status"] in ("OK", "REVIEW", "WARN")
+    assert 0.0 <= res["subspace_resid"] <= 1.0
+    assert res["pythagoras_err"] < 1e-9
+    assert isinstance(res["au_gap_au"], float)
+    sims = [b["sim_centered"] for b in res["bullet_coverages"]]
+    assert sims == sorted(sims)
+
+    # Duplicate bullets (rank-deficient body matrix) must stay numerically stable
+    dup = eng.audit_title_body_grounding("CRM導入効果", ["同じ項目", "同じ項目", "同じ項目"])
+    assert 0.0 <= dup["subspace_resid"] <= 1.0
+    assert dup["pythagoras_err"] < 1e-9
+
+    # Threshold overrides
+    ok_ov = eng.audit_title_body_grounding("CRM", ["項目A"], review_resid=1.1, warn_resid=1.2)
+    assert ok_ov["status"] == "OK"
+    rev_ov = eng.audit_title_body_grounding("CRM", ["項目A"], review_resid=0.0, warn_resid=1.2)
+    assert rev_ov["status"] == "REVIEW"
+    wrn_ov = eng.audit_title_body_grounding("CRM", ["項目A"], review_resid=0.0, warn_resid=0.0)
+    assert wrn_ov["status"] == "WARN"

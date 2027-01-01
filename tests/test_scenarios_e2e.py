@@ -15,6 +15,7 @@ Layers 1, 2, and 3 deterministically:
  10. Research & Case Patterns to Budget Flow Mermaid (auto-ranking -> orphan appendix fix + flow Mermaid)
  11. Custom Postmortem Diamond DAG & Hierarchy Mermaid (optional prereq closure -> outline + hierarchy Mermaid)
  12. Concept Pitch & Mechanism to Argument Mermaid (optional grounding semantics -> L2 repair + argument Mermaid)
+ 13. Consulting Verbalization Review Loop (label heading + vague fluff + custom slots + title-body grounding -> PASS)
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from slide_logic.layer3_priors import suggest_slide_topology
 from slide_logic.layer3_schema import CANVAS_H, CANVAS_W
 from slide_logic.layer3_solver import evaluate_layout_edits, lint_and_solve_slide
 from slide_logic.layer3_story import audit_story_skeleton
+from slide_logic.layer3_verbalization import lint_verbalization
 from test_unit_logic_mermaid import _assert_no_internal_jargon, assert_valid_mermaid_flowchart
 
 
@@ -636,3 +638,53 @@ def test_scenario_12_concept_pitch_and_mechanism_to_argument_mermaid():
     assert "claimPass" in mm_pass["mermaid"]
     assert_valid_mermaid_flowchart(mm_pass["mermaid"])
     _assert_no_internal_jargon(mm_pass["tldr"])
+
+
+def test_scenario_13_consulting_verbalization_review_loop():
+    """Fluffy draft (label heading + vague words + custom slots) -> sharpen -> PASS + grounding check."""
+    # Round 1: senior consultant flags topic-only title, vague modifier, non-committal verb, missing custom slot
+    r1 = lint_verbalization(
+        title="2026年度 導入計画",
+        items=[
+            "業務プロセスを大幅に効率化する",
+            "セキュリティ体制について引き続き検討を進める",
+        ],
+        required_slots={"approval_gate": "稟議承認ルート", "rollback": "切り戻し基準"},
+        filled_slots=["approval_gate"],
+    )
+    assert r1["verdict"] == "WARN"
+    assert set(r1["issue_codes"]) == {
+        "VERB_TOPIC_ONLY_HEADING",
+        "VERB_UNANCHORED_MODIFIER",
+        "VERB_NON_COMMITTAL_ACTION",
+        "VERB_MISSING_SLOT",
+    }
+    assert r1["verbalization_score_pct"] < 100
+
+    # Round 2: user sharpens every line with assertions, numeric/deadline anchors, and fills custom slot
+    r2 = lint_verbalization(
+        title="2026年度は段階的CRM移行で年3,000万円の失注を削減する",
+        items=[
+            "問い合わせ対応工数を月180時間→90時間（50%削減）に効率化する",
+            "2026年5月末までに法務・情シスの承認を得てセキュリティ方式を決定する",
+        ],
+        required_slots={"approval_gate": "稟議承認ルート", "rollback": "切り戻し基準"},
+        filled_slots=["approval_gate", "rollback"],
+    )
+    assert r2["verdict"] == "PASS"
+    assert r2["warning_count"] == 0
+    assert r2["verbalization_score_pct"] == 100
+
+    # Layer 1 orthogonal subspace grounding check (DemoEmbedder, zero L2 load)
+    holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
+    l1 = holder.get_layer1()
+    tb = l1.audit_title_body_grounding(
+        "2026年度は段階的CRM移行で年3,000万円の失注を削減する",
+        [
+            "問い合わせ対応工数を月180時間→90時間（50%削減）に効率化する",
+            "2026年5月末までに法務・情シスの承認を得てセキュリティ方式を決定する",
+        ],
+    )
+    assert 0.0 <= tb["subspace_resid"] <= 1.0
+    assert tb["pythagoras_err"] < 1e-9
+    assert holder._l2 is None

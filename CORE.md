@@ -68,8 +68,8 @@
 
 | 層 | 初回呼出時のロード対象 | 特徴 |
 |---|---|---|
-| **Layer 3（9 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動**（最終描画はホストエージェントへ委譲） |
-| **Layer 1（12 ツール）** | `Harrier 0.6B` のみ（`audit_deck_numbers` は 0 秒起動） | Layer 2 の LLM センサーをロードしない |
+| **Layer 3（10 ツール）** | なし | 純粋決定論的 Python＋JSON Prior のみで **0 秒起動**（最終描画はホストエージェントへ委譲） |
+| **Layer 1（13 ツール）** | `Harrier 0.6B` のみ（`audit_deck_numbers` は 0 秒起動） | Layer 2 の LLM センサーをロードしない |
 | **Layer 2（5 ツール）** | `Harrier 0.6B` ＋ `Qwen3.5-2B`（`solve_deck_argument` 既定・`find_minimal_argument_fix` は 0 秒起動） | `--no-llm-sensor` 指定時は LLM をロードしない。`solve_deck_argument` は `check_edge_semantics=True` 時のみ `Harrier 0.6B` をロード。`find_minimal_argument_fix` は符号付き到達可能性と極性単調性に基づく厳密 Branch-and-Bound で最小コスト修正集合（または `UNFIXABLE` / `STRUCTURALLY_BLOCKED`）を 0 秒で算出 |
 
 ---
@@ -290,6 +290,11 @@ ML 依存ゼロ・経験的閾値ゼロの純粋決定論（`mcp/slide_logic/lay
 ### 5.10 対話的ストーリー骨格監査 ＆ 有限回収束質問キュー（`audit_story_skeleton`）
 
 純粋決定論（`mcp/slide_logic/layer3_story.py`、標準ライブラリのみ・ML/`numpy` 非依存）で、曖昧な主題・ゴール・断片情報・聞き手の懸念から上流ストーリー構築を数理的に誘導する。6 種の組み込みストーリー型（および非巡回 `custom_beats` DAG）に対し、①厳密有理数 `Fraction` の適合度 F1 ランキング、②4 段階認識論ラティス（`EMPTY < HYPOTHESIS_ONLY < GROUNDED_QUAL < GROUNDED_QUANT`、`max` join で単調）、③前提空欄のまま先が埋まった論理の飛び（`STORY_UNSUPPORTED_LEAP`）、④リアプノフ不足ポテンシャル `deficit_total`（各回答で厳密減少 ⇒ 有限回で `READY` 到達）、⑤下流の飛びを塞ぐ上流優先の質問キュー（`next_questions`）を算出する。
+
+### 5.11 言語化密度 Linter ＆ タイトル↔ボディ接地監査（`lint_verbalization` / `audit_title_body_grounding`）
+
+- **`lint_verbalization`**（Layer 3・0 秒起動・標準ライブラリのみ）：①ラベル止め見出し（`VERB_TOPIC_ONLY_HEADING`、カレンダー接頭辞を除外）、②アンカー不在の曖昧語/変化語（`VERB_UNANCHORED_MODIFIER`）・期限/完了定義を欠く逃げ動詞（`VERB_NON_COMMITTAL_ACTION`）、③呼び出し側指定のスロット被覆（決め打ちゼロ、`required_slots` / `filled_slots` 指定時またはオプトイン `role_preset` 時のみ作動）を検査する。
+- **`audit_title_body_grounding`**（Layer 1・`Harrier 0.6B`）：平均中心化ボディ項目群の張る部分空間（SVD 正規直交基底）へタイトルを射影し、モデル間でスケール安定な直交残差 `subspace_resid ∈ [0, 1]`（ピタゴラス恒等式 $\|p\|^2 + \|r\|^2 = 1$）と抽象度差 `au_gap_au` を `OK` / `REVIEW` / `WARN` ヒントとして返す。
 
 ---
 

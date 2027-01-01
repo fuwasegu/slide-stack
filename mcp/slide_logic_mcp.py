@@ -11,10 +11,10 @@
 # ]
 # ///
 """
-Slide Logic Solver MCP Server for slide-stack (v0.10.0: 3-Layer Architecture — All 26 Tools)
+Slide Logic Solver MCP Server for slide-stack (v0.11.0: 3-Layer Architecture — All 28 Tools)
 
-1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー）・
-3階（再帰的 Blueprint AST / Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP・A11y/整合ゲート・Mermaid 論理図解・対話ストーリー骨格監査）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
+1階（横の幾何学 Linter・大域構造監査・厳密数値整合性監査・タイトル↔ボディ接地監査）・2階（縦の DF-QuAD 論証ソルバー・多段 DAG ソルバー・最小修正集合ソルバー）・
+3階（再帰的 Blueprint AST / Layout IR ソルバー・Deck 視覚リズム監査・最適配分 DP・A11y/整合ゲート・Mermaid 論理図解・対話ストーリー骨格監査・言語化密度 Linter）を 1 本の決定論的 MCP サーバー（stdio）として統合提供する。
 スライド描画（PowerPoint / Google Slides / HTML 等）はホストエージェント側へ委譲し、本サーバーは検証済み AST と確定座標 Layout IR の提供に専念する。
 
 3層独立 Lazy Load（厳守）:
@@ -105,6 +105,9 @@ from slide_logic.layer3_mermaid import (  # noqa: E402
 )
 from slide_logic.layer3_story import (  # noqa: E402
     audit_story_skeleton as _l3_audit_story_skeleton,
+)
+from slide_logic.layer3_verbalization import (  # noqa: E402
+    lint_verbalization as _l3_lint_verbalization,
 )
 from slide_logic.layer3_priors import suggest_slide_topology as _l3_suggest_topology  # noqa: E402
 from slide_logic.layer3_solver import (  # noqa: E402
@@ -670,6 +673,28 @@ def build_mcp_server(holder: DualLazyEngineHolder):
         )
 
     @mcp.tool()
+    def audit_title_body_grounding(
+        title: str,
+        body_items: list[str],
+        glossary_path: str | None = None,
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+        review_resid: float = 0.80,
+        warn_resid: float = 0.92,
+    ) -> dict[str, Any]:
+        """[Layer 1] タイトルとボディ項目群の噛み合わせを、クロスモデル安定な部分空間直交残差 subspace_resid ∈ [0, 1]（および抽象度差 au_gap）で診断し、OK / REVIEW / WARN ヒントを返します。全閾値は引数で上書き可能です。"""
+        eng = holder.get_layer1()
+        g = load_glossary(glossary_path, glossary)
+        return eng.audit_title_body_grounding(
+            title=title,
+            body_items=body_items,
+            glossary=g,
+            use_glossary=use_glossary,
+            review_resid=review_resid,
+            warn_resid=warn_resid,
+        )
+
+    @mcp.tool()
     def audit_story_skeleton(
         theme: str,
         goal: str = "",
@@ -688,6 +713,33 @@ def build_mcp_server(holder: DualLazyEngineHolder):
             audience_concerns=audience_concerns,
             custom_beats=custom_beats,
             max_questions=max_questions,
+        )
+
+    @mcp.tool()
+    def lint_verbalization(
+        title: str = "",
+        lead: str = "",
+        items: list[str] | None = None,
+        slide_role: str = "content",
+        required_slots: list[str] | dict[str, str] | None = None,
+        filled_slots: list[str] | dict[str, bool] | None = None,
+        role_preset: str | None = None,
+        check_heading: bool = True,
+        check_modifiers: bool = True,
+        check_actions: bool = True,
+    ) -> dict[str, Any]:
+        """[Layer 3 / 0秒起動] ラベル止め見出し（So What欠如）・アンカー不在の曖昧語/逃げ動詞を汎用検知します。必須スロット検査は決め打ちせず、required_slots/filled_slots 指定時（または明示的 role_preset 指定時）のみ実行します。"""
+        return _l3_lint_verbalization(
+            title=title,
+            lead=lead,
+            items=items,
+            slide_role=slide_role,
+            required_slots=required_slots,
+            filled_slots=filled_slots,
+            role_preset=role_preset,
+            check_heading=check_heading,
+            check_modifiers=check_modifiers,
+            check_actions=check_actions,
         )
 
     return mcp
@@ -810,6 +862,20 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         mm_story = _l3_export_logic_mermaid(data=st_res, mode="auto")
         assert mm_story["verdict"] == "OK" and mm_story["mode"] == "story" and mm_story["mermaid"].startswith("flowchart ")
 
+        # Pure-stdlib verbalization density linter (zero ML load, zero forced roles)
+        vb_bad = _l3_lint_verbalization(
+            title="現状の課題",
+            items=["業務を大幅に効率化する", "今後検討を進める"],
+            required_slots={"owner": "担当"},
+            filled_slots=[],
+        )
+        assert vb_bad["verdict"] == "WARN" and {"VERB_TOPIC_ONLY_HEADING", "VERB_UNANCHORED_MODIFIER", "VERB_NON_COMMITTAL_ACTION", "VERB_MISSING_SLOT"}.issubset(set(vb_bad["issue_codes"]))
+        vb_ok = _l3_lint_verbalization(
+            title="B案が費用・リスク両面で優位",
+            items=["工数を月180時間→90時間へ50%削減する", "5月末までに移行方式を決定する"],
+        )
+        assert vb_ok["verdict"] == "PASS" and vb_ok["verbalization_score_pct"] == 100
+
         # Pure-deterministic Deck Argument DAG (zero ML load)
         launder_res = _l2_solve_deck_argument(
             slides=[
@@ -900,6 +966,8 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         assert df["tortuosity"] >= 1.0 - 1e-6
         mx = l1.lint_matrix_axes(["案", "効果", "費用"], [["A案", "改善", "100万"], ["B案", "向上", "200万"], ["C案", "短縮", "300万"]])
         assert mx["anova_energy_balance_err"] < 1e-9
+        tb = l1.audit_title_body_grounding("CRM導入効果", ["入力工数を削減", "予測精度を向上", "費用を圧縮"])
+        assert tb["pythagoras_err"] < 1e-9 and 0.0 <= tb["subspace_resid"] <= 1.0
         deck_sem = _l2_solve_deck_argument(
             slides=[
                 {"id": "S1", "claim": "現状課題が深刻である", "items": [{"id": "e1", "evidence_type": "quantitative", "role": "support", "weight": 0.9}]},
@@ -972,11 +1040,11 @@ def run_self_test(holder: DualLazyEngineHolder) -> None:
         l2_html.write_text(ARGUMENT_HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(s_raw, ensure_ascii=False)), encoding="utf-8")
         assert l2_html.stat().st_size > 2000
 
-    print("[SELF-TEST PASS] All 26 MCP tools (Layer 1: 12 + Layer 2: 5 + Layer 3: 9) + 3-layer lazy load verified!")
+    print("[SELF-TEST PASS] All 28 MCP tools (Layer 1: 13 + Layer 2: 5 + Layer 3: 10) + 3-layer lazy load verified!")
 
 
 def main() -> None:  # pragma: no cover
-    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.10.0 (3-Layer, 26 tools, stdio)")
+    parser = argparse.ArgumentParser(description="Slide Logic Solver MCP Server v0.11.0 (3-Layer, 28 tools, stdio)")
     parser.add_argument(
         "--embed-model",
         type=str,
@@ -1017,7 +1085,7 @@ def main() -> None:  # pragma: no cover
 
     mcp = build_mcp_server(holder)
     mode_desc = "lightweight (--no-llm-sensor)" if args.no_llm_sensor else f"full (llm={args.llm_model})"
-    log_err(f"Starting slide-stack MCP v0.10.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
+    log_err(f"Starting slide-stack MCP v0.11.0 over stdio | embed={args.embed_model} | layer2={mode_desc}")
     mcp.run(transport="stdio")
 
 

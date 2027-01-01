@@ -3,16 +3,17 @@ name: slide-stack
 description: >-
   スライド・提案書・プレゼン資料・稟議書・構成メモの作成、辛口レビュー、箇条書きの粒度/重複/MECE整理、
   比較表チェック、頁横断の数字・単位・計算検算、時間/枚数予算配分、レイアウト設計図（Blueprint AST /
-  Layout IR）、配色コントラスト/色覚多様性チェック、提出前最終検品、メモや構成の「つまり何？」要約＋Mermaid図解を行う統合スキル。
-  事前定義されていない独自フローや途中段階の単発依頼でも、必要な決定論的チェック（MCP 26ツール）だけを
+  Layout IR）、言語化不足（ラベル止め見出し・曖昧語・逃げ動詞・タイトル↔ボディのズレ）チェック、
+  配色コントラスト/色覚多様性チェック、提出前最終検品、メモや構成の「つまり何？」要約＋Mermaid図解を行う統合スキル。
+  事前定義されていない独自フローや途中段階の単発依頼でも、必要な決定論的チェック（MCP 28ツール）だけを
   自由に組み合わせて実行する。「スライド」「提案書」「資料」「構成」「箇条書き」「比較表」「論拠」
-  「数字チェック」「提出前チェック」「つまり何？」「図にして」「一緒にストーリー組み立てて」「slide-stackって何ができる？」等で必ず使用する。
+  「言語化が足りない」「ふわっと表現」「数字チェック」「提出前チェック」「つまり何？」「図にして」「一緒にストーリー組み立てて」「slide-stackって何ができる？」等で必ず使用する。
   単なる誤字脱字修正や口調変更のみの依頼では使用しない。
 ---
 
 # slide-stack（単一フロントドア × 自由組み合わせ）
 
-`slide-stack` MCP サーバー（26 ツール）を裏で操縦し、**どんな業務シーン・途中段階・独自フローからでも**、
+`slide-stack` MCP サーバー（28 ツール）を裏で操縦し、**どんな業務シーン・途中段階・独自フローからでも**、
 必要な検証だけをその場で組み合わせて「根拠の穴・構造の崩れ・数字ミス・提出事故」をゼロにするスキル。
 
 > 人間にスキル名・内部用語・手順番号を覚えさせない。裏の専門マニュアル（`references/`）は該当作業が出たときだけ AI が読む。
@@ -42,12 +43,13 @@ description: >-
 
 ---
 
-## 1. 困りごと逆引きマップ（全 26 MCP ツール・自由組み合わせ）
+## 1. 困りごと逆引きマップ（全 28 MCP ツール・自由組み合わせ）
 
 決まった一本道のフローは不要。**今の入力とユーザーの目的に合う行だけを 1 個でも複数でも組み合わせる。**
 
 | やりたいこと・困りごと | 使う MCP ツール（`*` = 0秒起動・モデル不要） | 読むマニュアル |
 |---|---|---|
+| 「言語化が足りない」箇所（ラベル止め見出し・曖昧語・逃げ動詞・タイトル↔ボディのズレ）を洗いたい | `lint_verbalization` `*`, `audit_title_body_grounding` | [references/structure-and-numbers.md](references/structure-and-numbers.md) |
 | 曖昧な主題・ゴール・断片メモから対話的にストーリーを組み立てたい | `audit_story_skeleton` `*`, `export_logic_mermaid` `*` | [references/ideation-and-outline.md](references/ideation-and-outline.md) |
 | 雑なメモ・構成・論証を「つまり何？」＋Mermaid図で一目で理解したい | `export_logic_mermaid` `*` | [references/ideation-and-outline.md](references/ideation-and-outline.md)<br>[references/argument-and-gaps.md](references/argument-and-gaps.md) |
 | 雑なメモの目的/手段整理・前提疑い・想定反論・全体構成・話の流れ | `lint_outline`, `lint_deck_flow` | [references/ideation-and-outline.md](references/ideation-and-outline.md) |
@@ -69,6 +71,7 @@ description: >-
 > - 「提出前に事故らないかだけ見て」→ `audit_deck_integrity` + `audit_deck_numbers` + `audit_deck_accessibility`（全部 0 秒起動）
 > - 「このメモってつまり何？論点と穴を図にして」→ `solve_argument`（または生の構造化データ）→ `export_logic_mermaid(mode="auto")`（0 秒起動・平易な要約＋Mermaid 図をチャット内表示）
 > - 「なんとなくのテーマと断片しかない。対話でストーリーを組み立てたい」→ `audit_story_skeleton(pattern="auto")` + `export_logic_mermaid(mode="story")` で穴あき図を出し、毎ターン 2〜3 問ずつ埋めて `READY` になったら詳細設計へ進む（0 秒起動）
+> - 「先輩に出す前に『言語化が甘い』ところだけ全部ツッコミ入れて」→ `lint_verbalization`（汎用モード、独自必須要素があるときだけ `required_slots` 指定）+ `audit_title_body_grounding`
 
 ---
 

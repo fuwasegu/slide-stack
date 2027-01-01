@@ -35,11 +35,11 @@ def test_skill_frontmatter_and_ux_contract() -> None:
     assert "NEXT:" in text
 
 
-def test_skill_references_all_26_mcp_tools() -> None:
+def test_skill_references_all_28_mcp_tools() -> None:
     holder = srv.DualLazyEngineHolder("demo", "demo", demo=True)
     mcp = srv.build_mcp_server(holder)
     registered = {t.name for t in asyncio.run(mcp.list_tools())}
-    assert len(registered) == 26
+    assert len(registered) == 28
 
     skill_text = SKILL_MD.read_text(encoding="utf-8")
     missing = sorted(name for name in registered if f"`{name}`" not in skill_text)

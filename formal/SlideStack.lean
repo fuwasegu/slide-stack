@@ -12,3 +12,4 @@ import SlideStack.DeckAccessibility
 import SlideStack.DeckIntegrity
 import SlideStack.LogicMermaid
 import SlideStack.StorySkeleton
+import SlideStack.Verbalization

@@ -1826,6 +1826,106 @@ class SlideLogicEngine:
             "summary": " / ".join(notes) if notes else "列軸の独立性・セル整合性・列内粒度は良好です。",
         }
 
+    def audit_title_body_grounding(
+        self,
+        title: str,
+        body_items: list[str],
+        glossary: dict[str, str] | None = None,
+        use_glossary: bool = True,
+        review_resid: float = 0.80,
+        warn_resid: float = 0.92,
+    ) -> dict[str, Any]:
+        """Measure title-to-body subspace orthogonal residual (cross-model stable, ∈ [0, 1])."""
+        title_clean = str(title or "").strip()
+        clean_items = [str(x).strip() for x in (body_items or []) if str(x).strip()]
+        if not title_clean or not clean_items:
+            return {
+                "status": "EMPTY",
+                "model": self.embedder.model_name,
+                "title": title_clean,
+                "body_count": len(clean_items),
+                "subspace_resid": None,
+                "proj_norm": None,
+                "pythagoras_err": None,
+                "au_gap_au": None,
+                "thresholds": {"review_resid": float(review_resid), "warn_resid": float(warn_resid)},
+                "bullet_coverages": [],
+                "note_ja": "タイトルとボディ項目（1件以上）の両方を指定してください。",
+            }
+
+        # Mean-centered vectors (Glossary ON for semantic coverage)
+        vecs_on = self._encode_matrix([title_clean] + clean_items, glossary, use_glossary)
+        centered = vecs_on - self.global_mean.astype(np.float64)
+        c_norms = np.linalg.norm(centered, axis=1, keepdims=True)
+        centered = centered / np.where(c_norms > 1e-12, c_norms, 1.0)
+        v_t = centered[0]
+        B = centered[1:]
+
+        # Rank-safe orthonormal basis of body span via SVD (prevents duplicate-bullet QR noise)
+        _, s_vals, vt_mat = np.linalg.svd(B, full_matrices=False)
+        keep = s_vals > 1e-9
+        if np.any(keep):
+            Q = vt_mat[keep].T  # (d, r) with orthonormal columns
+            proj = Q @ (Q.T @ v_t)
+        else:
+            proj = np.zeros_like(v_t)
+        resid_vec = v_t - proj
+        proj_norm = float(np.linalg.norm(proj))
+        raw_resid = float(np.linalg.norm(resid_vec))
+        subspace_resid = float(min(1.0, max(0.0, raw_resid)))
+        pythagoras_err = float(abs((proj_norm * proj_norm + raw_resid * raw_resid) - 1.0))
+
+        # Glossary OFF abstraction gap (median(body AU) - title AU; high positive -> label-like title)
+        off_vecs = self.embedder.encode_many([title_clean] + clean_items)
+        t_au = float(np.dot(off_vecs[0], self.axis)) / self.anchor_unit
+        b_aus = [float(np.dot(v, self.axis)) / self.anchor_unit for v in off_vecs[1:]]
+        au_gap = float(np.median(b_aus)) - t_au
+
+        bullet_coverages = [
+            {
+                "index": i,
+                "text": clean_items[i],
+                "sim_centered": round(float(np.dot(v_t, B[i])), 4),
+            }
+            for i in range(len(clean_items))
+        ]
+        bullet_coverages.sort(key=lambda x: x["sim_centered"])
+
+        rev_th = float(review_resid)
+        wrn_th = float(warn_resid)
+        if subspace_resid >= wrn_th:
+            status = "WARN"
+            note_ja = (
+                f"タイトルがボディの内容から大きく離れています（未説明成分 {subspace_resid:.2f} >= {wrn_th:.2f}）。"
+                "ラベル止め・言い過ぎ・別話題の混入がないか確認してください。"
+            )
+        elif subspace_resid >= rev_th:
+            status = "REVIEW"
+            note_ja = (
+                f"タイトルとボディの間に行間があります（未説明成分 {subspace_resid:.2f} >= {rev_th:.2f}）。"
+                "ボディから飛躍していないか、論理チェック（solve_argument）と併用して確認するのがおすすめです。"
+            )
+        else:
+            status = "OK"
+            note_ja = (
+                f"タイトルとボディの噛み合わせは良好です（未説明成分 {subspace_resid:.2f}）。"
+                "微妙な因果の飛躍は 2 階 solve_argument で補完確認してください。"
+            )
+
+        return {
+            "status": status,
+            "model": self.embedder.model_name,
+            "title": title_clean,
+            "body_count": len(clean_items),
+            "subspace_resid": round(subspace_resid, 4),
+            "proj_norm": round(proj_norm, 4),
+            "pythagoras_err": float(f"{pythagoras_err:.2e}"),
+            "au_gap_au": round(au_gap, 3),
+            "thresholds": {"review_resid": rev_th, "warn_resid": wrn_th},
+            "bullet_coverages": bullet_coverages,
+            "note_ja": note_ja,
+        }
+
 
 # ===========================================================================
 # Layer 1 Visual Map HTML Template
